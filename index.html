@@ -67,6 +67,14 @@
   .ok{color:var(--ok)}.bad{color:var(--bad)}
   table{border-collapse:collapse;margin-top:12px;color:var(--muted);font-size:14px}
   th{font-weight:600;font-size:12px;padding:3px 8px;color:var(--muted)}
+  .modes{display:grid;gap:12px;width:100%;max-width:520px;margin-top:12px}
+  .mode{background:#0f1420;border-radius:12px;padding:12px 14px}
+  .mode h3{margin:0 0 4px;font-size:19px}
+  .mode p{font-size:14px}
+  .mode button{margin-top:10px}
+  .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+  .row button{flex:1;padding:12px 10px;white-space:nowrap}
+  button.sec{background:#24304a}
   .analysis{background:#0f1420;border-radius:12px;padding:10px 12px;margin-top:12px;max-width:100%}
   .analysis p{color:var(--fg);font-size:14px}
   .analysis td{padding:3px 8px}
@@ -79,12 +87,7 @@
 <body>
 <header>
   <h1>🧠 Aivoportit</h1>
-  <div class="stats">
-    <span>Elämät<b id="sLives" style="color:var(--bad)">♥♥♥</b></span>
-    <span>Portti<b id="sGate">0</b></span>
-    <span>Pisteet<b id="sScore">0</b></span>
-    <span class="bestStat">Ennätys<b id="sBest">0</b></span>
-  </div>
+  <div class="stats" id="stats"></div>
 </header>
 <div id="timer"><div id="timerFill"></div></div>
 <main><div class="card" id="card"></div></main>
@@ -104,22 +107,35 @@ const BASE_ROUNDS = 10;   // pohjakierros: näissä ei menetetä elämiä
 const PENALTY = 3;        // jokainen menetetty elämä nostaa vaikeustasoa näin monta porrasta pysyvästi
 
 const STORE = "aivoportit.scores.v2";
-const loadScores = () => { try { return JSON.parse(localStorage.getItem(STORE)) || []; } catch { return []; } };
-const saveScore = (s, g) => {
-  const list = loadScores();
+// Omat ennätyslistat: Portit-tila ja jokainen aikahaasteen kesto
+const storeKey = m => m === "gates" ? STORE : "aivoportit.time." + m;
+const loadScores = (m = state.mode) => { try { return JSON.parse(localStorage.getItem(storeKey(m))) || []; } catch { return []; } };
+const saveScore = (s, g, m = state.mode) => {
+  const list = loadScores(m);
   list.push({ score: s, gates: g, date: new Date().toLocaleDateString("fi-FI") });
   list.sort((a, b) => b.score - a.score);
-  try { localStorage.setItem(STORE, JSON.stringify(list.slice(0, 5))); } catch {}
+  try { localStorage.setItem(storeKey(m), JSON.stringify(list.slice(0, 5))); } catch {}
 };
 
-let state = { gate: 0, score: 0, lives: LIVES, penalty: 0, running: false, timerRAF: 0 };
+let state = { mode: "gates", gate: 0, score: 0, lives: LIVES, penalty: 0, running: false, timerRAF: 0, log: [] };
+let epoch = 0;                              // kasvaa pelin alkaessa/loppuessa: kesken jääneet tehtävät lopettavat
+const QUICK = () => state.mode !== "gates"; // aikahaasteessa tehtävät ovat lyhyempiä
+
+// Aikahaaste
+const STAGE_D = [1, 5, 10, 15];  // 4 vaikeusporrasta tasaisesti pelin keston aikana
+const WRONG_COST = 0.10;         // väärä vastaus vie 10 % pisteistä
 
 function updateStats() {
-  $("sGate").textContent = state.gate;
-  $("sScore").textContent = state.score;
-  $("sLives").textContent = state.gate < BASE_ROUNDS && state.running ? "–" : "♥".repeat(state.lives) + "♡".repeat(LIVES - state.lives);
-  const best = loadScores()[0];
-  $("sBest").textContent = best ? best.score : 0;
+  const best = (loadScores()[0] || { score: 0 }).score;
+  const stat = (l, v, st = "", cls = "") => `<span class="${cls}">${l}<b${st}>${v}</b></span>`;
+  if (state.mode === "gates") {
+    const lives = state.gate < BASE_ROUNDS && state.running ? "–" : "♥".repeat(state.lives) + "♡".repeat(LIVES - state.lives);
+    $("stats").innerHTML = stat("Elämät", lives, ' style="color:var(--bad)"') + stat("Portti", state.gate) + stat("Pisteet", state.score) + stat("Ennätys", best, "", "bestStat");
+  } else {
+    const left = Math.max(0, Math.ceil(state.left / 1000));
+    const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+    $("stats").innerHTML = stat("Aika", clock, left <= 10 && state.running ? ' style="color:var(--bad)"' : "") + stat("Oikein", state.solved) + stat("Pisteet", state.score) + stat("Ennätys", best, "", "bestStat");
+  }
 }
 
 // Yhteinen aikakerroin: aika lyhenee joka tasolla, minimissään 45 %
@@ -158,7 +174,9 @@ function numberInput(maxLen, onSubmit) {
     else if (val.length < maxLen) val += k;
     show();
   };
+  const stop = () => { active = false; document.removeEventListener("keydown", onKey); };
   const onKey = e => {
+    if (!box.isConnected) return stop();   // tehtävä keskeytyi (aika loppui)
     if (/^[0-9]$/.test(e.key)) press(e.key);
     else if (e.key === "Backspace") press("del");
     else if (e.key === "Enter") press("ok");
@@ -168,7 +186,7 @@ function numberInput(maxLen, onSubmit) {
   document.addEventListener("keydown", onKey);
   card.querySelectorAll(".pad button").forEach(btn =>
     btn.addEventListener("pointerdown", e => { e.preventDefault(); press(btn.dataset.k); }));
-  return { stop() { active = false; document.removeEventListener("keydown", onKey); }, get value() { return val; } };
+  return { stop, get value() { return val; } };
 }
 const padHTML = `<div id="ans">&nbsp;</div>
   <div class="pad">${[1,2,3,4,5,6,7,8,9].map(n => `<button data-k="${n}">${n}</button>`).join("")}
@@ -180,9 +198,10 @@ const padHTML = `<div id="ans">&nbsp;</div>
 // ---------- 1) MUISTI ----------
 function memoryTask(d) {
   return new Promise(async resolve => {
+    const my = epoch, dead = () => my !== epoch, q = QUICK();
     const n = d < 10 ? 3 : d < 22 ? 4 : 5;           // ruudukko kasvaa harvoin
     const len = Math.min(9, 3 + Math.floor(d / 5));  // +1 ruutu joka 5. tasolla
-    const showMs = Math.max(380, 650 - d * 10);
+    const showMs = Math.max(q ? 300 : 380, (650 - d * 10) * (q ? 0.75 : 1));
     const seq = [];
     for (let i = 0; i < len; i++) {
       let c; do { c = rnd(0, n * n - 1); } while (seq.length && c === seq[seq.length - 1]);
@@ -196,10 +215,11 @@ function memoryTask(d) {
     const cells = [];
     for (let i = 0; i < n * n; i++) { const c = document.createElement("div"); c.className = "cell"; grid.appendChild(c); cells.push(c); }
     resetTimerBar();
-    await sleep(700);
+    await sleep(q ? 250 : 700); if (dead()) return;
     for (const i of seq) {
       cells[i].classList.add("lit"); await sleep(showMs);
       cells[i].classList.remove("lit"); await sleep(Math.max(120, showMs * 0.4));
+      if (dead()) return;
     }
     $("mInfo").textContent = "Sinun vuorosi!";
     grid.classList.remove("locked");
@@ -233,7 +253,8 @@ const DIRS = ["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft"];
 const DIR_POS = { ArrowUp: "up", ArrowRight: "right", ArrowDown: "down", ArrowLeft: "left" };
 function reactionTask(d) {
   return new Promise(async resolve => {
-    const count = Math.min(12, 4 + Math.floor(d / 2));
+    const my = epoch, dead = () => my !== epoch, q = QUICK();
+    const count = q ? 3 + Math.floor(d / 5) : Math.min(12, 4 + Math.floor(d / 2));
     const windowMs = Math.max(380, 1300 * Math.pow(0.94, d));
     const decoyChance = d < 2 ? 0 : Math.min(0.4, 0.15 + d * 0.015);
     const pairChance = d < 5 ? 0 : Math.min(0.5, 0.15 + (d - 5) * 0.03);   // vihreä + punainen yhtä aikaa
@@ -248,15 +269,16 @@ function reactionTask(d) {
     const earlyKey = e => { if (DIRS.includes(e.key)) { e.preventDefault(); early = "Painoit liian aikaisin"; } };
     const earlyTap = e => { e.preventDefault(); early = "Painoit liian aikaisin"; };
     resetTimerBar();
-    await sleep(1000);
+    await sleep(q ? 400 : 1000); if (dead()) return;
     let used = 0, limit = 0, hits = 0;
     const fail = reason => { clearSlots(); resetTimerBar(false); resolve({ ok: false, acc: hits / count, used, limit, reason }); };
     while (hits < count) {
       document.addEventListener("keydown", earlyKey);
       Object.values(slots).forEach(s => s.onpointerdown = earlyTap);
-      await sleep(rnd(350, 1200));
+      await sleep(q ? rnd(300, 800) : rnd(350, 1200));
       document.removeEventListener("keydown", earlyKey);
       clearSlots();
+      if (dead()) return;
       if (early) return fail(early);
 
       const decoy = Math.random() < decoyChance;
@@ -283,6 +305,7 @@ function reactionTask(d) {
         }, 500);
       });
       clearSlots();
+      if (dead()) return;
       if (!result.target) {                         // pelkkä punainen
         if (result.key) return fail("Reagoit punaiseen");
         continue;
@@ -345,18 +368,19 @@ function mathTask(d) {
 // Numerosarja (1–9 merkkiä) näytetään hetken, sitten se kirjoitetaan muistista.
 function flashTask(d) {
   return new Promise(async resolve => {
+    const my = epoch, dead = () => my !== epoch, q = QUICK();
     const len = Math.min(9, 3 + Math.floor(d / 2.5));
     const showMs = Math.max(250, (300 + len * 180) * Math.pow(0.95, d));
     let digits = ""; for (let i = 0; i < len; i++) digits += rnd(i === 0 ? 1 : 0, 9);
     card.innerHTML = `<span class="tag t-valahdys">Välähdys</span><h2>Paina mieleen numerosarja</h2>
       <p id="fInfo">${len} numeroa — katso tarkkaan</p><div class="flash" id="flash">&nbsp;</div>`;
     resetTimerBar();
-    await sleep(900);
+    await sleep(q ? 300 : 900); if (dead()) return;
     const fl = $("flash");
     fl.textContent = digits;
-    await sleep(showMs);
+    await sleep(showMs); if (dead()) return;
     fl.innerHTML = "&nbsp;";
-    await sleep(150);
+    await sleep(150); if (dead()) return;
     card.innerHTML = `<span class="tag t-valahdys">Välähdys</span><h2>Kirjoita sarja ja paina OK</h2>${padHTML}`;
     const box = $("ans");
     const limit = (3000 + len * 700) * timeFactor(d);
@@ -391,8 +415,9 @@ function gateScore(d, r) {
 }
 
 // ---------- Pelisilmukka ----------
-async function play() {
-  state = { gate: 0, score: 0, lives: LIVES, penalty: 0, running: true, timerRAF: 0, log: [] };
+async function playGates() {
+  epoch++;
+  state = { mode: "gates", gate: 0, score: 0, lives: LIVES, penalty: 0, running: true, timerRAF: 0, log: [] };
   // Pohjakierros: kaikki tehtävätyypit vuorotellen, ei samaa peräkkäin
   let baseOrder;
   do { baseOrder = shuffle([...TASKS, ...TASKS, ...shuffle([...TASKS]).slice(0, 2)]); }
@@ -435,6 +460,7 @@ async function play() {
 }
 
 function gameOver(reason) {
+  epoch++;
   resetTimerBar(false);
   const prevBest = (loadScores()[0] || { score: 0 }).score;
   saveScore(state.score, state.gate);
@@ -448,8 +474,8 @@ function gameOver(reason) {
       ${isRecord ? '<p class="ok"><b>🏆 Uusi ennätys!</b></p>' : ""}
       ${analysis()}
       ${scoreTable()}
-      <button id="again">Pelaa uudestaan</button><div class="hint kb">tai paina välilyöntiä</div>`;
-    $("again").onclick = play;
+      ${endButtons()}`;
+    bindEnd();
   }, 900);
 }
 
@@ -483,24 +509,96 @@ function analysis() {
 function scoreTable() {
   const s = loadScores();
   if (!s.length) return "";
-  return `<table>${s.map((x, i) => `<tr><td>${i + 1}.</td><td><b style="color:var(--fg)">${x.score}</b></td><td>${x.gates} tehtävää</td><td>${x.date}</td></tr>`).join("")}</table>`;
+  return `<table>${s.map((x, i) => `<tr><td>${i + 1}.</td><td><b style="color:var(--fg)">${x.score}</b></td><td>${x.gates} ${state.mode === "gates" ? "tehtävää" : "oikein"}</td><td>${x.date}</td></tr>`).join("")}</table>`;
 }
 
-function intro() {
+// ---------- Aikahaaste ----------
+async function playTimed(secs) {
+  epoch++;
+  const my = epoch;
+  state = { mode: String(secs), gate: 0, solved: 0, wrong: 0, score: 0, left: secs * 1000, lives: LIVES, penalty: 0, running: true, timerRAF: 0, log: [] };
+  card.classList.remove("shake");
+  card.innerHTML = `<p>Aikahaaste ${secs} s</p><div class="big" id="cd">3</div><p>Väärä vastaus vie 10 % pisteistä</p>`;
+  resetTimerBar(); updateStats();
+  for (let i = 3; i > 0; i--) { $("cd").textContent = i; await sleep(600); if (my !== epoch) return; }
+  const t0 = performance.now(), total = secs * 1000;
+  const clock = setInterval(() => {
+    if (my !== epoch) return clearInterval(clock);
+    state.left = total - (performance.now() - t0); updateStats();
+    if (state.left <= 0) { clearInterval(clock); timedOver(my); }
+  }, 200);
+  let last = null;
+  while (my === epoch) {
+    const stage = Math.min(3, Math.floor((performance.now() - t0) / total * 4));
+    const d = STAGE_D[stage];
+    let t; do { t = pick(TASKS); } while (t === last);
+    last = t;
+    card.classList.remove("shake");
+    const r = await t.fn(d);
+    if (my !== epoch) return;                 // aika loppui kesken tehtävän
+    state.gate++;
+    const slow = !r.ok && /Aika loppui|Liian hidas/.test(r.reason || "");
+    state.log.push({ type: t.name, ok: r.ok, slow, ratio: r.limit ? Math.min(1, r.used / r.limit) : 1 });
+    let msg;
+    if (r.ok) { const pts = gateScore(d, r); state.solved++; state.score += pts; msg = `<div class="big ok">+${pts}</div>`; }
+    else if (slow) msg = `<div class="big bad">0</div><p>${r.reason}</p>`;
+    else {
+      const loss = Math.round(state.score * WRONG_COST);
+      state.score -= loss; state.wrong++;
+      msg = `<div class="big bad">${loss ? "−" + loss : "0"}</div><p>${r.reason} · väärä vastaus vie 10 % pisteistä</p>`;
+    }
+    updateStats();
+    card.innerHTML = msg + `<p class="hint">Vaikeusporras ${stage + 1}/4</p>`;
+    await sleep(r.ok ? 450 : 1000);
+  }
+}
+
+function timedOver(my) {
+  if (my !== epoch) return;
+  epoch++;
+  state.running = false; state.left = 0;
+  resetTimerBar(false);
+  const prevBest = (loadScores()[0] || { score: 0 }).score;
+  saveScore(state.score, state.solved);
   updateStats();
-  card.innerHTML = `<h2>Aivoportit</h2>
-    <p>Läpäise tehtäviä niin pitkälle kuin pystyt. Jokainen portti on satunnainen tehtävä:</p>
-    <p><span class="tag t-muisti">Muisti</span> <span class="tag t-reaktio">Reaktio</span> <span class="tag t-lasku">Päässälasku</span> <span class="tag t-valahdys">Välähdys</span></p>
-    <p>Aluksi ${BASE_ROUNDS} tehtävän pohjakierros, jossa ei voi pudota. Sen jälkeen sinulla on ${LIVES} elämää.</p>
-    <p>Jokainen virhe vie elämän ja nostaa vaikeustasoa pysyvästi, joten möhliminen alussa kostautuu.</p>
-    <p>Pisteet tulevat oikeellisuudesta ja nopeudesta. Osittain oikeasta saa osapisteet.</p>
+  const acc = state.gate ? Math.round(state.solved / state.gate * 100) : 0;
+  card.classList.remove("shake");
+  card.innerHTML = `<h2>Aika loppui!</h2><p>Aikahaaste ${state.mode} s</p>
+    <div class="big">${state.score}</div><p>pistettä · ${state.solved} oikein, ${state.wrong} väärin · osumatarkkuus ${acc} %</p>
+    ${state.score > prevBest && state.score > 0 ? '<p class="ok"><b>🏆 Uusi ennätys!</b></p>' : ""}
+    ${analysis()}
     ${scoreTable()}
-    <button id="start">Aloita</button><div class="hint kb">tai paina välilyöntiä</div>`;
-  $("start").onclick = play;
+    ${endButtons()}`;
+  bindEnd();
+}
+
+const endButtons = () => `<div class="row"><button id="again">Pelaa uudestaan</button><button id="menu" class="sec">Valikkoon</button></div><div class="hint kb">tai paina välilyöntiä</div>`;
+function bindEnd() { $("again").onclick = () => start(state.mode); $("menu").onclick = intro; }
+function start(m) { if (m === "gates") playGates(); else playTimed(+m); }
+
+function intro() {
+  epoch++;
+  state.running = false;
+  updateStats();
+  const best = m => (loadScores(m)[0] || { score: 0 }).score;
+  card.innerHTML = `<h2>Aivoportit</h2>
+    <p><span class="tag t-muisti">Muisti</span> <span class="tag t-reaktio">Reaktio</span> <span class="tag t-lasku">Päässälasku</span> <span class="tag t-valahdys">Välähdys</span></p>
+    <p>Valitse pelimuoto. Pisteet tulevat oikeellisuudesta ja nopeudesta.</p>
+    <div class="modes">
+      <div class="mode"><h3>Portit</h3>
+        <p>Läpäise tehtäviä niin pitkälle kuin pystyt. Aluksi ${BASE_ROUNDS} tehtävän pohjakierros, sitten ${LIVES} elämää. Jokainen virhe vie elämän ja nostaa vaikeustasoa pysyvästi.</p>
+        <button data-m="gates">Pelaa portteja</button>
+        <div class="hint">Ennätys ${best("gates")}</div></div>
+      <div class="mode"><h3>Aikahaaste</h3>
+        <p>Ratkaise annetussa ajassa niin monta tehtävää kuin ehdit. Väärä vastaus ei lopeta peliä, mutta vie 10 % pisteistä. Vaikeus nousee neljässä portaassa.</p>
+        <div class="row">${[30, 60, 120].map(x => `<button data-m="${x}">${x} s</button>`).join("")}</div>
+        <div class="hint">Ennätykset: ${[30, 60, 120].map(x => `${x} s ${best(String(x))}`).join(" · ")}</div></div>
+    </div>`;
+  card.querySelectorAll("[data-m]").forEach(b => b.onclick = () => start(b.dataset.m));
 }
 
 document.addEventListener("keydown", e => {
-  if (e.code === "Space" && !state.running && document.activeElement.tagName !== "INPUT") { e.preventDefault(); play(); }
+  if (e.code === "Space" && !state.running && document.activeElement.tagName !== "INPUT") { e.preventDefault(); start(state.mode); }
 });
 intro();
 </script>
