@@ -66,6 +66,10 @@
   .big{font-size:56px;font-weight:800;margin:6px 0}
   .ok{color:var(--ok)}.bad{color:var(--bad)}
   table{border-collapse:collapse;margin-top:12px;color:var(--muted);font-size:14px}
+  th{font-weight:600;font-size:12px;padding:3px 8px;color:var(--muted)}
+  .analysis{background:#0f1420;border-radius:12px;padding:10px 12px;margin-top:12px;max-width:100%}
+  .analysis p{color:var(--fg);font-size:14px}
+  .analysis td{padding:3px 8px}
   td{padding:3px 10px}
   .hint{font-size:13px;color:var(--muted);margin-top:10px}
   .shake{animation:shake .3s}
@@ -388,7 +392,7 @@ function gateScore(d, r) {
 
 // ---------- Pelisilmukka ----------
 async function play() {
-  state = { gate: 0, score: 0, lives: LIVES, penalty: 0, running: true, timerRAF: 0 };
+  state = { gate: 0, score: 0, lives: LIVES, penalty: 0, running: true, timerRAF: 0, log: [] };
   // Pohjakierros: kaikki tehtävätyypit vuorotellen, ei samaa peräkkäin
   let baseOrder;
   do { baseOrder = shuffle([...TASKS, ...TASKS, ...shuffle([...TASKS]).slice(0, 2)]); }
@@ -410,6 +414,7 @@ async function play() {
     await sleep(1100);
     const r = await t.fn(d);
     const pts = gateScore(d, r);
+    state.log.push({ type: t.name, ok: r.ok, slow: !r.ok && /Aika loppui|Liian hidas/.test(r.reason || ""), ratio: r.limit ? Math.min(1, r.used / r.limit) : 1 });
     state.gate++; state.score += pts;
     let msg;
     if (r.ok) {
@@ -441,10 +446,38 @@ function gameOver(reason) {
     card.innerHTML = `<h2 class="bad">Peli päättyi</h2><p>${reason}</p>
       <div class="big">${state.score}</div><p>pistettä · ${state.gate} tehtävää</p>
       ${isRecord ? '<p class="ok"><b>🏆 Uusi ennätys!</b></p>' : ""}
+      ${analysis()}
       ${scoreTable()}
       <button id="again">Pelaa uudestaan</button><div class="hint kb">tai paina välilyöntiä</div>`;
     $("again").onclick = play;
   }, 900);
+}
+
+// ---------- Loppuanalyysi: nopeus vai virheet? ----------
+function analysis() {
+  const log = state.log || [];
+  if (!log.length) return "";
+  const slow = log.filter(x => x.slow).length;
+  const wrong = log.filter(x => !x.ok && !x.slow).length;
+  const okRuns = log.filter(x => x.ok);
+  const avgUse = okRuns.length ? okRuns.reduce((a, x) => a + x.ratio, 0) / okRuns.length : 0;
+  let verdict;
+  if (!slow && !wrong) verdict = "Ei yhtään epäonnistumista. Hienoa!";
+  else if (slow > wrong) verdict = `<b>Pääongelma on nopeus:</b> aika loppui ${slow} kertaa, vääriä vastauksia ${wrong}.`;
+  else if (wrong > slow) verdict = `<b>Pääongelma ovat virheet:</b> vääriä vastauksia ${wrong}, aika loppui ${slow} kertaa.`;
+  else verdict = `<b>Nopeus ja virheet tasoissa:</b> kumpaakin ${slow} kertaa.`;
+  if (okRuns.length >= 3) {
+    if (avgUse > 0.75) verdict += " Onnistuneissakin tehtävissä aikaa kului keskimäärin " + Math.round(avgUse * 100) + " %, joten vauhti on tiukilla.";
+    else if (avgUse < 0.45 && wrong > slow) verdict += " Aikaa jäi onnistuneissa reilusti yli, joten hidastamalla hieman voisit välttää virheitä.";
+  }
+  const types = [...new Set(log.map(x => x.type))];
+  const rows = types.map(ty => {
+    const l = log.filter(x => x.type === ty), ok = l.filter(x => x.ok);
+    const use = ok.length ? Math.round(ok.reduce((a, x) => a + x.ratio, 0) / ok.length * 100) + " %" : "–";
+    return `<tr><td>${ty}</td><td>${ok.length}/${l.length}</td><td>${l.filter(x => !x.ok && !x.slow).length}</td><td>${l.filter(x => x.slow).length}</td><td>${use}</td></tr>`;
+  }).join("");
+  return `<div class="analysis"><p>${verdict}</p>
+    <table><tr><th>Tehtävä</th><th>Onnistui</th><th>Virheet</th><th>Aika loppui</th><th>Aikaa käytetty</th></tr>${rows}</table><div class="hint">Aikaa käytetty = onnistuneissa tehtävissä keskimäärin osuus annetusta ajasta</div></div>`;
 }
 
 function scoreTable() {
