@@ -19,7 +19,8 @@
   html,body{touch-action:manipulation;overscroll-behavior:none}
   body{margin:0;min-height:100vh;min-height:100dvh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-user-select:none;user-select:none;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;align-items:center}
   header{width:100%;max-width:760px;display:flex;justify-content:space-between;align-items:center;padding:14px 18px}
-  header h1{font-size:20px;margin:0;letter-spacing:.5px}
+  header h1{font-size:20px;margin:0;letter-spacing:.5px;white-space:nowrap}
+  @media (max-width:430px){.bestStat{display:none}}
   .stats{display:flex;gap:18px;color:var(--muted);font-size:14px}
   .stats b{color:var(--fg);font-size:18px;margin-left:4px}
   #timer{width:100%;max-width:760px;height:10px;background:#0a0e17;border-radius:6px;overflow:hidden;margin:0 18px}
@@ -31,7 +32,9 @@
   button{background:var(--acc);color:#fff;border:0;border-radius:10px;padding:12px 26px;font-size:18px;cursor:pointer;margin-top:16px}
   button:hover{filter:brightness(1.1)}
   .tag{display:inline-block;padding:4px 12px;border-radius:20px;font-size:13px;letter-spacing:1px;text-transform:uppercase;margin-bottom:8px}
-  .t-muisti{background:#7a5cff33;color:#b5a3ff}.t-reaktio{background:#ffb54733;color:var(--warn)}.t-lasku{background:#36c98e33;color:var(--ok)}
+  .t-muisti{background:#7a5cff33;color:#b5a3ff}.t-reaktio{background:#ffb54733;color:var(--warn)}.t-lasku{background:#36c98e33;color:var(--ok)}.t-valahdys{background:#4f8cff33;color:#9dbdff}
+  .flash{font-size:52px;font-weight:800;letter-spacing:6px;margin:24px 0;min-height:70px;font-variant-numeric:tabular-nums}
+  @media (max-width:600px){.flash{font-size:40px;letter-spacing:3px}}
   .grid{display:grid;gap:10px;margin-top:14px}
   .cell{aspect-ratio:1;border-radius:12px;background:#24304a;cursor:pointer;transition:background .12s,transform .08s}
   .cell.lit{background:#b5a3ff;transform:scale(1.05)}
@@ -46,7 +49,7 @@
   .slot.no{background:radial-gradient(circle at 35% 35%,#ffa3ab,var(--bad));box-shadow:0 0 24px #ff5d6c88}
   @keyframes pop{from{transform:scale(.3)}to{transform:scale(1)}}
   .expr{font-size:48px;font-weight:700;margin:16px 0;font-variant-numeric:tabular-nums}
-  #ans{font-size:36px;font-weight:700;width:200px;min-height:60px;text-align:center;padding:6px;border-radius:10px;border:2px solid var(--acc);background:#0f1420;color:var(--fg);font-variant-numeric:tabular-nums}
+  #ans{font-size:36px;font-weight:700;min-width:200px;max-width:90vw;letter-spacing:2px;min-height:60px;text-align:center;padding:6px;border-radius:10px;border:2px solid var(--acc);background:#0f1420;color:var(--fg);font-variant-numeric:tabular-nums}
   .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:min(280px,86vw);margin-top:14px}
   .pad button{margin:0;padding:0;height:58px;font-size:26px;font-weight:600;background:#24304a;border-radius:12px}
   .pad button:active{background:#33416a}
@@ -73,9 +76,10 @@
 <header>
   <h1>🧠 Aivoportit</h1>
   <div class="stats">
+    <span>Elämät<b id="sLives" style="color:var(--bad)">♥♥♥</b></span>
     <span>Portti<b id="sGate">0</b></span>
     <span>Pisteet<b id="sScore">0</b></span>
-    <span>Ennätys<b id="sBest">0</b></span>
+    <span class="bestStat">Ennätys<b id="sBest">0</b></span>
   </div>
 </header>
 <div id="timer"><div id="timerFill"></div></div>
@@ -88,8 +92,14 @@ const card = $("card");
 const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const pick = arr => arr[Math.floor(Math.random() * arr.length)];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const shuffle = arr => { for (let i = arr.length - 1; i > 0; i--) { const j = rnd(0, i); [arr[i], arr[j]] = [arr[j], arr[i]]; } return arr; };
 
-const STORE = "aivoportit.scores";
+// ---------- Säännöt ----------
+const LIVES = 3;          // elämät pohjakierroksen jälkeen
+const BASE_ROUNDS = 10;   // pohjakierros: näissä ei menetetä elämiä
+const PENALTY = 3;        // jokainen menetetty elämä nostaa vaikeustasoa näin monta porrasta pysyvästi
+
+const STORE = "aivoportit.scores.v2";
 const loadScores = () => { try { return JSON.parse(localStorage.getItem(STORE)) || []; } catch { return []; } };
 const saveScore = (s, g) => {
   const list = loadScores();
@@ -98,17 +108,17 @@ const saveScore = (s, g) => {
   try { localStorage.setItem(STORE, JSON.stringify(list.slice(0, 5))); } catch {}
 };
 
-let state = { gate: 0, score: 0, running: false, timerRAF: 0 };
-let lastType = null;
+let state = { gate: 0, score: 0, lives: LIVES, penalty: 0, running: false, timerRAF: 0 };
 
 function updateStats() {
   $("sGate").textContent = state.gate;
   $("sScore").textContent = state.score;
+  $("sLives").textContent = state.gate < BASE_ROUNDS && state.running ? "–" : "♥".repeat(state.lives) + "♡".repeat(LIVES - state.lives);
   const best = loadScores()[0];
   $("sBest").textContent = best ? best.score : 0;
 }
 
-// Yhteinen aikakerroin: aika lyhenee joka portilla, minimissään 45 %
+// Yhteinen aikakerroin: aika lyhenee joka tasolla, minimissään 45 %
 const timeFactor = d => Math.max(0.45, Math.pow(0.965, d));
 
 // ---------- Ajastinpalkki ----------
@@ -131,7 +141,38 @@ function resetTimerBar(full = true) {
   const f = $("timerFill"); f.style.width = full ? "100%" : "0%"; f.style.background = "var(--ok)";
 }
 
-// Jokainen tehtävä palauttaa Promise<{ ok, used, limit, reason }>
+// ---------- Yhteinen numeronäppäimistö ----------
+// onSubmit(val) palauttaa true kun vastaus on käsitelty
+function numberInput(maxLen, onSubmit) {
+  const box = $("ans");
+  let val = "", active = true;
+  const show = () => { box.textContent = val || " "; };
+  const press = k => {
+    if (!active) return;
+    if (k === "del") val = val.slice(0, -1);
+    else if (k === "ok") { if (val) onSubmit(val); return; }
+    else if (val.length < maxLen) val += k;
+    show();
+  };
+  const onKey = e => {
+    if (/^[0-9]$/.test(e.key)) press(e.key);
+    else if (e.key === "Backspace") press("del");
+    else if (e.key === "Enter") press("ok");
+    else return;
+    e.preventDefault();
+  };
+  document.addEventListener("keydown", onKey);
+  card.querySelectorAll(".pad button").forEach(btn =>
+    btn.addEventListener("pointerdown", e => { e.preventDefault(); press(btn.dataset.k); }));
+  return { stop() { active = false; document.removeEventListener("keydown", onKey); }, get value() { return val; } };
+}
+const padHTML = `<div id="ans">&nbsp;</div>
+  <div class="pad">${[1,2,3,4,5,6,7,8,9].map(n => `<button data-k="${n}">${n}</button>`).join("")}
+  <button data-k="del" aria-label="Poista">⌫</button><button data-k="0">0</button><button data-k="ok" class="okb">OK</button></div>`;
+
+// Jokainen tehtävä palauttaa Promise<{ ok, acc, used, limit, reason }>
+// acc = oikeellisuus 0–1 (osittain oikeasta saa osapisteet)
+
 // ---------- 1) MUISTI ----------
 function memoryTask(d) {
   return new Promise(async resolve => {
@@ -164,7 +205,7 @@ function memoryTask(d) {
       if (done) return; done = true;
       const used = timer.stop();
       grid.classList.add("locked");
-      resolve({ ok, used, limit, reason });
+      resolve({ ok, acc: pos / len, used, limit, reason });
     };
     const timer = startTimer(limit, () => finish(false, "Aika loppui"));
     cells.forEach((c, i) => c.addEventListener("pointerdown", e => { e.preventDefault();
@@ -180,54 +221,75 @@ function memoryTask(d) {
   });
 }
 
-// ---------- 2) REAKTIONOPEUS (nuolinäppäimet) ----------
-// Pallo syttyy yhteen neljästä suunnasta: paina vastaavaa nuolinäppäintä.
-// Punaiseen ei saa reagoida. Myös pallon klikkaus hiirellä käy.
+// ---------- 2) REAKTIO ----------
+// Vihreä pallo: napauta / paina nuolta sen suuntaan. Punaiseen ei saa reagoida.
+// Vaikeammilla tasoilla vihreä ja punainen voivat syttyä yhtä aikaa, ja punainen
+// voi vaihtua vihreäksi tai vihreä vilkahtaa vain hetken.
 const DIRS = ["ArrowUp", "ArrowRight", "ArrowDown", "ArrowLeft"];
 const DIR_POS = { ArrowUp: "up", ArrowRight: "right", ArrowDown: "down", ArrowLeft: "left" };
 function reactionTask(d) {
   return new Promise(async resolve => {
-    const count = Math.min(9, 3 + Math.floor(d / 3));
-    const windowMs = Math.max(450, 1800 * Math.pow(0.95, d));
-    const decoyChance = d < 4 ? 0 : Math.min(0.3, 0.1 + d * 0.012);
+    const count = Math.min(12, 4 + Math.floor(d / 2));
+    const windowMs = Math.max(380, 1300 * Math.pow(0.94, d));
+    const decoyChance = d < 2 ? 0 : Math.min(0.4, 0.15 + d * 0.015);
+    const pairChance = d < 5 ? 0 : Math.min(0.5, 0.15 + (d - 5) * 0.03);   // vihreä + punainen yhtä aikaa
+    const swapChance = d < 8 ? 0 : Math.min(0.3, 0.1 + (d - 8) * 0.02);    // punainen muuttuu vihreäksi
     card.innerHTML = `<span class="tag t-reaktio">Reaktio</span><h2>Napauta vihreää palloa</h2><p class="hint kb">tai paina nuolinäppäintä sen suuntaan</p>
       <p id="rInfo">Valmistaudu… (${count} vihreää${decoyChance ? ", punaisiin ei saa reagoida" : ""})</p>
       <div id="cross">${DIRS.map(k => `<div class="slot ${DIR_POS[k]}" data-k="${k}"></div>`).join("")}<div class="center">✚</div></div>`;
     const slots = {}; card.querySelectorAll(".slot").forEach(s => slots[s.dataset.k] = s);
+    const clearSlots = () => Object.values(slots).forEach(s => { s.classList.remove("go", "no"); s.onpointerdown = null; });
+    // Väärän pallon napautus odotusvaiheessa = virhe
+    let early = null;
+    const earlyKey = e => { if (DIRS.includes(e.key)) { e.preventDefault(); early = "Painoit liian aikaisin"; } };
+    const earlyTap = e => { e.preventDefault(); early = "Painoit liian aikaisin"; };
     resetTimerBar();
     await sleep(1000);
-    let used = 0, limit = 0, hits = 0, early = null;
-    // Ennenaikainen painallus odotusvaiheessa = epäonnistuminen
-    const earlyKey = e => { if (DIRS.includes(e.key)) { e.preventDefault(); early = "Painoit liian aikaisin"; } };
+    let used = 0, limit = 0, hits = 0;
+    const fail = reason => { clearSlots(); resetTimerBar(false); resolve({ ok: false, acc: hits / count, used, limit, reason }); };
     while (hits < count) {
       document.addEventListener("keydown", earlyKey);
-      await sleep(rnd(450, 1400));
+      Object.values(slots).forEach(s => s.onpointerdown = earlyTap);
+      await sleep(rnd(350, 1200));
       document.removeEventListener("keydown", earlyKey);
-      if (early) { resetTimerBar(false); return resolve({ ok: false, used, limit, reason: early }); }
+      clearSlots();
+      if (early) return fail(early);
+
       const decoy = Math.random() < decoyChance;
       const dir = pick(DIRS);
-      const slot = slots[dir];
-      slot.classList.add(decoy ? "no" : "go");
+      const others = DIRS.filter(k => k !== dir);
+      const redDir = decoy ? dir : (Math.random() < pairChance ? pick(others) : null);
+      const greenDir = decoy ? null : dir;
+      const swap = decoy && Math.random() < swapChance;   // punainen muuttuu vihreäksi hetken päästä
+      if (greenDir) slots[greenDir].classList.add("go");
+      if (redDir) slots[redDir].classList.add("no");
+
       const result = await new Promise(res => {
-        const t0 = performance.now();
-        const cleanup = () => { document.removeEventListener("keydown", onKey); slot.onpointerdown = null; };
-        const timer = startTimer(windowMs, () => { cleanup(); res({ key: null, dt: windowMs }); });
-        const answer = key => { timer.stop(); cleanup(); res({ key, dt: performance.now() - t0 }); };
+        let t0 = performance.now(), target = greenDir, swapT = 0;
+        const cleanup = () => { document.removeEventListener("keydown", onKey); clearTimeout(swapT); };
+        const total = swap ? windowMs + 500 : windowMs;
+        const timer = startTimer(total, () => { cleanup(); res({ key: null, target, dt: windowMs }); });
+        const answer = key => { timer.stop(); cleanup(); res({ key, target, dt: performance.now() - t0 }); };
         const onKey = e => { if (DIRS.includes(e.key)) { e.preventDefault(); answer(e.key); } };
         document.addEventListener("keydown", onKey);
-        slot.onpointerdown = e => { e.preventDefault(); answer(dir); };
+        DIRS.forEach(k => slots[k].onpointerdown = e => { e.preventDefault(); answer(k); });
+        if (swap) swapT = setTimeout(() => {
+          slots[redDir].classList.remove("no"); slots[redDir].classList.add("go");
+          target = redDir; t0 = performance.now();
+        }, 500);
       });
-      slot.classList.remove("go", "no");
-      if (decoy) {
-        if (result.key) { resetTimerBar(false); return resolve({ ok: false, used, limit, reason: "Reagoit punaiseen" }); }
+      clearSlots();
+      if (!result.target) {                         // pelkkä punainen
+        if (result.key) return fail("Reagoit punaiseen");
         continue;
       }
-      if (!result.key) { resetTimerBar(false); return resolve({ ok: false, used, limit, reason: "Liian hidas" }); }
-      if (result.key !== dir) { resetTimerBar(false); return resolve({ ok: false, used, limit, reason: "Väärä suunta" }); }
+      if (!result.key) return fail("Liian hidas");
+      if (result.key === redDir && result.target !== redDir) return fail("Reagoit punaiseen");
+      if (result.key !== result.target) return fail("Väärä pallo");
       used += result.dt; limit += windowMs; hits++;
       $("rInfo").textContent = `Osumat ${hits}/${count} — ${Math.round(result.dt)} ms`;
     }
-    resolve({ ok: true, used, limit });
+    resolve({ ok: true, acc: 1, used, limit });
   });
 }
 
@@ -258,43 +320,54 @@ function mathTask(d) {
   return new Promise(resolve => {
     const p = makeProblem(d);
     card.innerHTML = `<span class="tag t-lasku">Päässälasku</span><h2>Laske ja vahvista OK:lla</h2>
-      <div class="expr">${p.text} = ?</div>
-      <div id="ans">&nbsp;</div>
-      <div class="pad">${[1,2,3,4,5,6,7,8,9].map(n => `<button data-k="${n}">${n}</button>`).join("")}
-        <button data-k="del" aria-label="Poista">⌫</button><button data-k="0">0</button><button data-k="ok" class="okb">OK</button></div>
-      <div class="hint">Väärä vastaus päättää pelin.</div>`;
+      <div class="expr">${p.text} = ?</div>${padHTML}`;
     const box = $("ans");
-    let val = "", done = false;
-    const show = () => { box.textContent = val || "\u00a0"; };
     const limit = (6000 + p.tier * 2000) * timeFactor(d);
+    let done = false;
     const finish = (ok, reason) => {
       if (done) return; done = true;
-      const used = timer.stop();
-      document.removeEventListener("keydown", onKey);
-      resolve({ ok, used, limit, reason: reason || "" });
+      const used = timer.stop(); input.stop();
+      resolve({ ok, acc: ok ? 1 : 0, used, limit, reason: reason || "" });
     };
     const timer = startTimer(limit, () => finish(false, `Aika loppui (oikea vastaus ${p.ans})`));
-    const press = k => {
-      if (done) return;
-      if (k === "del") val = val.slice(0, -1);
-      else if (k === "ok") {
-        if (!val) return;
-        if (parseInt(val, 10) === p.ans) { box.style.borderColor = "var(--ok)"; finish(true); }
-        else { box.style.borderColor = "var(--bad)"; card.classList.add("shake"); finish(false, `Väärin: ${p.text} = ${p.ans}`); }
-        return;
-      } else if (val.length < 5) val += k;
-      show();
+    const input = numberInput(5, val => {
+      if (parseInt(val, 10) === p.ans) { box.style.borderColor = "var(--ok)"; finish(true); }
+      else { box.style.borderColor = "var(--bad)"; card.classList.add("shake"); finish(false, `Väärin: ${p.text} = ${p.ans}`); }
+    });
+  });
+}
+
+// ---------- 4) VÄLÄHDYS ----------
+// Numerosarja (1–9 merkkiä) näytetään hetken, sitten se kirjoitetaan muistista.
+function flashTask(d) {
+  return new Promise(async resolve => {
+    const len = Math.min(9, 3 + Math.floor(d / 2.5));
+    const showMs = Math.max(250, (300 + len * 180) * Math.pow(0.95, d));
+    let digits = ""; for (let i = 0; i < len; i++) digits += rnd(i === 0 ? 1 : 0, 9);
+    card.innerHTML = `<span class="tag t-valahdys">Välähdys</span><h2>Paina mieleen numerosarja</h2>
+      <p id="fInfo">${len} numeroa — katso tarkkaan</p><div class="flash" id="flash">&nbsp;</div>`;
+    resetTimerBar();
+    await sleep(900);
+    const fl = $("flash");
+    fl.textContent = digits;
+    await sleep(showMs);
+    fl.innerHTML = "&nbsp;";
+    await sleep(150);
+    card.innerHTML = `<span class="tag t-valahdys">Välähdys</span><h2>Kirjoita sarja ja paina OK</h2>${padHTML}`;
+    const box = $("ans");
+    const limit = (3000 + len * 700) * timeFactor(d);
+    let done = false;
+    const accOf = v => { let c = 0; for (let i = 0; i < len; i++) if (v[i] === digits[i]) c++; return c / len; };
+    const finish = (ok, val, reason) => {
+      if (done) return; done = true;
+      const used = timer.stop(); input.stop();
+      resolve({ ok, acc: ok ? 1 : accOf(val), used, limit, reason });
     };
-    const onKey = e => {
-      if (/^[0-9]$/.test(e.key)) press(e.key);
-      else if (e.key === "Backspace") press("del");
-      else if (e.key === "Enter") press("ok");
-      else return;
-      e.preventDefault();
-    };
-    document.addEventListener("keydown", onKey);
-    card.querySelectorAll(".pad button").forEach(btn =>
-      btn.addEventListener("pointerdown", e => { e.preventDefault(); press(btn.dataset.k); }));
+    const timer = startTimer(limit, () => finish(false, input.value, `Aika loppui (sarja oli ${digits})`));
+    const input = numberInput(len, val => {
+      if (val === digits) { box.style.borderColor = "var(--ok)"; finish(true, val); }
+      else { box.style.borderColor = "var(--bad)"; card.classList.add("shake"); finish(false, val, `Väärin: sarja oli ${digits}`); }
+    });
   });
 }
 
@@ -302,34 +375,57 @@ const TASKS = [
   { name: "Muisti", fn: memoryTask },
   { name: "Reaktio", fn: reactionTask },
   { name: "Päässälasku", fn: mathTask },
+  { name: "Välähdys", fn: flashTask },
 ];
 
-// ---------- Pelisilmukka ----------
-function gateScore(d, used, limit) {
-  const base = 100 + 15 * d;                         // myöhemmät portit arvokkaampia
-  const speed = Math.max(0, 1 - used / limit);       // jäljelle jäänyt aika-osuus
-  return Math.round(base + base * speed);            // nopeudesta jopa tuplapisteet
+// ---------- Pisteytys: oikeellisuus × nopeus ----------
+function gateScore(d, r) {
+  const base = 100 + 15 * d;                                   // vaikeammat tasot arvokkaampia
+  if (!r.ok) return Math.round(base * 0.5 * r.acc);            // osittain oikein: osapisteet, ei nopeusbonusta
+  const speed = Math.max(0, 1 - r.used / r.limit);             // jäljelle jäänyt aika-osuus
+  return Math.round(base * (1 + speed));                       // nopeudesta jopa tuplapisteet
 }
 
+// ---------- Pelisilmukka ----------
 async function play() {
-  state = { gate: 0, score: 0, running: true, timerRAF: 0 };
-  lastType = null;
+  state = { gate: 0, score: 0, lives: LIVES, penalty: 0, running: true, timerRAF: 0 };
+  // Pohjakierros: kaikki tehtävätyypit vuorotellen, ei samaa peräkkäin
+  let baseOrder;
+  do { baseOrder = shuffle([...TASKS, ...TASKS, ...shuffle([...TASKS]).slice(0, 2)]); }
+  while (baseOrder.some((t, i) => i && t === baseOrder[i - 1]));
+  let last = null, prev = null;
   updateStats();
   while (true) {
-    const d = state.gate;
-    // Satunnainen tehtävä, sama ei kolmesti peräkkäin
-    let t; do { t = pick(TASKS); } while (t === lastType && Math.random() < .6);
-    lastType = t;
+    const inBase = state.gate < BASE_ROUNDS;
+    const d = state.gate + state.penalty;
+    let t;
+    if (inBase) t = baseOrder[state.gate];
+    else { do { t = pick(TASKS); } while ((t === last && t === prev) || (t === last && Math.random() < .6)); }
+    prev = last; last = t;
     card.classList.remove("shake");
-    card.innerHTML = `<p>Portti</p><div class="big">${d + 1}</div><h2>${t.name}</h2>`;
+    card.innerHTML = inBase
+      ? `<p>Pohjakierros ${state.gate + 1}/${BASE_ROUNDS}</p><div class="big">${state.gate + 1}</div><h2>${t.name}</h2><p class="hint">Pohjakierroksella ei menetä elämiä</p>`
+      : `<p>Portti · taso ${d + 1}</p><div class="big">${state.gate + 1}</div><h2>${t.name}</h2>`;
     resetTimerBar();
     await sleep(1100);
     const r = await t.fn(d);
-    if (!r.ok) return gameOver(r.reason);
-    const pts = gateScore(d, r.used, r.limit);
-    state.gate++; state.score += pts; updateStats();
-    card.innerHTML = `<div class="big ok">+${pts}</div><p>Portti ${d + 1} läpäisty — aikaa käytetty ${(r.used / 1000).toFixed(1)} s / ${(r.limit / 1000).toFixed(1)} s</p>`;
-    await sleep(1200);
+    const pts = gateScore(d, r);
+    state.gate++; state.score += pts;
+    let msg;
+    if (r.ok) {
+      msg = `<div class="big ok">+${pts}</div><p>${t.name} läpäisty: aikaa käytetty ${(r.used / 1000).toFixed(1)} s / ${(r.limit / 1000).toFixed(1)} s</p>`;
+    } else if (inBase) {
+      msg = `<div class="big bad">${pts ? "+" + pts : "0"}</div><p>${r.reason}</p><p>Pohjakierros: elämät säilyvät.</p>`;
+    } else {
+      state.lives--; state.penalty += PENALTY;
+      if (state.lives <= 0) { updateStats(); return gameOver(r.reason); }
+      msg = `<div class="big bad">−1 ♥</div><p>${r.reason}${pts ? ` · osapisteet +${pts}` : ""}</p>
+        <p>Elämiä jäljellä ${state.lives}. Vaikeustaso nousee ${PENALTY} pykälää.</p>`;
+    }
+    updateStats();
+    if (state.gate === BASE_ROUNDS) msg += `<p class="ok"><b>Pohjakierros valmis! Nyt käytössä ${LIVES} elämää.</b></p>`;
+    card.innerHTML = msg;
+    await sleep(r.ok ? 1200 : 2200);
   }
 }
 
@@ -337,33 +433,34 @@ function gameOver(reason) {
   resetTimerBar(false);
   const prevBest = (loadScores()[0] || { score: 0 }).score;
   saveScore(state.score, state.gate);
+  state.running = false;
   updateStats();
   const isRecord = state.score > prevBest && state.score > 0;
   setTimeout(() => {
     card.classList.remove("shake");
     card.innerHTML = `<h2 class="bad">Peli päättyi</h2><p>${reason}</p>
-      <div class="big">${state.score}</div><p>pistettä · ${state.gate} porttia läpäisty</p>
+      <div class="big">${state.score}</div><p>pistettä · ${state.gate} tehtävää</p>
       ${isRecord ? '<p class="ok"><b>🏆 Uusi ennätys!</b></p>' : ""}
       ${scoreTable()}
       <button id="again">Pelaa uudestaan</button><div class="hint kb">tai paina välilyöntiä</div>`;
     $("again").onclick = play;
-    state.running = false;
   }, 900);
 }
 
 function scoreTable() {
   const s = loadScores();
   if (!s.length) return "";
-  return `<table>${s.map((x, i) => `<tr><td>${i + 1}.</td><td><b style="color:var(--fg)">${x.score}</b></td><td>${x.gates} porttia</td><td>${x.date}</td></tr>`).join("")}</table>`;
+  return `<table>${s.map((x, i) => `<tr><td>${i + 1}.</td><td><b style="color:var(--fg)">${x.score}</b></td><td>${x.gates} tehtävää</td><td>${x.date}</td></tr>`).join("")}</table>`;
 }
 
 function intro() {
   updateStats();
   card.innerHTML = `<h2>Aivoportit</h2>
-    <p>Läpäise portteja niin pitkälle kuin pystyt. Jokainen portti on satunnainen tehtävä:</p>
-    <p><span class="tag t-muisti">Muisti</span> <span class="tag t-reaktio">Reaktio</span> <span class="tag t-lasku">Päässälasku</span></p>
-    <p>Puhelimella napautetaan, tietokoneella toimivat myös nuolinäppäimet ja numerot.</p><p>Tehtävät vaikeutuvat ja aikaa on joka portilla vähemmän.<br>Yksikin epäonnistuminen päättää pelin.</p>
-    <p>Pisteitä saat läpäistyistä porteista — mitä nopeammin, sitä enemmän.</p>
+    <p>Läpäise tehtäviä niin pitkälle kuin pystyt. Jokainen portti on satunnainen tehtävä:</p>
+    <p><span class="tag t-muisti">Muisti</span> <span class="tag t-reaktio">Reaktio</span> <span class="tag t-lasku">Päässälasku</span> <span class="tag t-valahdys">Välähdys</span></p>
+    <p>Aluksi ${BASE_ROUNDS} tehtävän pohjakierros, jossa ei voi pudota. Sen jälkeen sinulla on ${LIVES} elämää.</p>
+    <p>Jokainen virhe vie elämän ja nostaa vaikeustasoa pysyvästi, joten möhliminen alussa kostautuu.</p>
+    <p>Pisteet tulevat oikeellisuudesta ja nopeudesta. Osittain oikeasta saa osapisteet.</p>
     ${scoreTable()}
     <button id="start">Aloita</button><div class="hint kb">tai paina välilyöntiä</div>`;
   $("start").onclick = play;
