@@ -369,8 +369,11 @@ function mathTask(d) {
 function flashTask(d) {
   return new Promise(async resolve => {
     const my = epoch, dead = () => my !== epoch, q = QUICK();
-    const len = Math.min(9, 3 + Math.floor(d / 2.5));
-    const showMs = Math.max(250, (300 + len * 180) * Math.pow(0.95, d));
+    // Pituus kasvaa ensin (yksi numero lisää joka 3. tasolla), sitten aika kiristyy saman pituuden sisällä
+    const len = Math.min(9, 3 + Math.floor(d / 3));
+    const tight = len < 9 ? (d % 3) / 2 : Math.min(1, (d - 18) / 6);   // 0 = väljä, 1 = tiukin
+    const factor = (1 - 0.3 * tight) * (q ? 0.85 : 1);                 // enintään −30 %, aikahaasteessa lyhyempi
+    const showMs = (300 + 350 * len) * factor;                         // näyttöaika numeroiden määrän mukaan
     let digits = ""; for (let i = 0; i < len; i++) digits += rnd(i === 0 ? 1 : 0, 9);
     card.innerHTML = `<span class="tag t-valahdys">Välähdys</span><h2>Paina mieleen numerosarja</h2>
       <p id="fInfo">${len} numeroa — katso tarkkaan</p><div class="flash" id="flash">&nbsp;</div>`;
@@ -383,7 +386,7 @@ function flashTask(d) {
     await sleep(150); if (dead()) return;
     card.innerHTML = `<span class="tag t-valahdys">Välähdys</span><h2>Kirjoita sarja ja paina OK</h2>${padHTML}`;
     const box = $("ans");
-    const limit = (3000 + len * 700) * timeFactor(d);
+    const limit = (2000 + 800 * len) * factor;                         // vastausaika numeroiden määrän mukaan
     let done = false;
     const accOf = v => { let c = 0; for (let i = 0; i < len; i++) if (v[i] === digits[i]) c++; return c / len; };
     const finish = (ok, val, reason) => {
