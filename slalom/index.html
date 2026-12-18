@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0f2a44">
+<title>Slalom</title>
+<meta name="claude:search" content="Mobiilislalompeli, jossa laskija laskee rinnettä ylöspäin ruudulla ja pujottelee sinisten ja oranssien porttien läpi. Ohjataan kallistamalla puhelinta sivuttain, ja vauhtia lisätään kallistamalla eteen ja hidastetaan kallistamalla taakse. Kuuset ja kivet kaatavat laskijan, ohitetusta portista tulee aikasakko. Tuloksena loppuaika ja top 10 -lista. Hiihtopeli, laskettelupeli, pujottelu.">
+<style>
+  :root { --ok:#56b4e9; --bad:#ff8c1a; --warn:#f0e442; --fg:#fff; --panel:#0f2a44f2; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:#0f2a44; color:var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow:hidden;
+    overscroll-behavior:none; touch-action:none; -webkit-user-select:none; user-select:none; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  #hud { position:fixed; left:0; right:0; top:0; display:none; justify-content:space-between; align-items:flex-start;
+    padding:calc(8px + env(safe-area-inset-top)) 12px 8px; pointer-events:none; color:#0f2a44;
+    font-weight:800; }
+  #hud .time { font-size:28px; font-variant-numeric:tabular-nums; }
+  #hud .small { font-size:14px; font-weight:700; }
+  #hud .miss { color:#b35a00; }
+  .hudBtn { pointer-events:auto; background:#0f2a4422; border:0; color:#0f2a44; font-size:20px;
+    width:44px; height:44px; border-radius:12px; cursor:pointer; }
+  .screen { position:fixed; inset:0; display:none; align-items:center; justify-content:center; padding:16px;
+    padding-top:calc(16px + env(safe-area-inset-top)); overflow:auto; touch-action:pan-y; }
+  .screen.on { display:flex; }
+  .card { background:var(--panel); border-radius:18px; padding:20px; width:100%; max-width:420px;
+    box-shadow:0 10px 40px #0008; margin:auto; }
+  h1 { margin:0 0 6px; font-size:40px; text-align:center; letter-spacing:.5px; }
+  h2 { margin:0 0 10px; font-size:24px; text-align:center; }
+  p { margin:6px 0; line-height:1.45; font-size:15px; }
+  ul.rules { margin:8px 0 12px; padding-left:20px; font-size:14px; line-height:1.5; }
+  label { font-size:14px; display:block; margin:10px 0 4px; }
+  input { width:100%; font-size:18px; padding:10px 12px; border-radius:10px; border:1px solid #ffffff55;
+    background:#ffffff14; color:#fff; user-select:text; -webkit-user-select:text; }
+  input:focus { outline:3px solid var(--warn); }
+  button.big { width:100%; font-size:20px; font-weight:800; padding:14px; border:0; border-radius:12px;
+    background:var(--warn); color:#111; margin-top:14px; cursor:pointer; }
+  button.ghost { width:100%; font-size:16px; padding:10px; border:1px solid #ffffff55; border-radius:12px;
+    background:transparent; color:#fff; margin-top:10px; cursor:pointer; }
+  button:focus-visible { outline:3px solid #fff; outline-offset:2px; }
+  .err { color:var(--warn); font-size:14px; min-height:18px; margin-top:4px; }
+  table { width:100%; border-collapse:collapse; font-size:15px; margin-top:8px; }
+  td { padding:5px 4px; border-bottom:1px solid #ffffff1f; }
+  td.n { text-align:right; font-variant-numeric:tabular-nums; }
+  tr.me td { background:#56b4e940; font-weight:800; }
+  .big-score { font-size:48px; font-weight:800; text-align:center; margin:4px 0; font-variant-numeric:tabular-nums; }
+  .stats { display:flex; justify-content:space-around; text-align:center; font-size:14px; margin:10px 0; }
+  .stats b { display:block; font-size:20px; }
+  .note { font-size:13px; opacity:.85; text-align:center; }
+  .legend { display:flex; gap:10px; justify-content:center; font-size:13px; margin:8px 0; flex-wrap:wrap; }
+  .legend span { display:inline-flex; align-items:center; gap:5px; }
+  .flag { width:12px; height:16px; display:inline-block; border-radius:2px; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<div id="hud">
+  <div>
+    <div class="time" id="hTime">0:00.0</div>
+    <div class="small" id="hGate">Portti 0/40</div>
+  </div>
+  <div style="text-align:right">
+    <button class="hudBtn" id="hSound" aria-label="Äänet">🔊</button>
+    <div class="small miss" id="hMiss">✕ 0/3</div>
+    <div class="small" id="hFall">Kaatumiset 0</div>
+  </div>
+</div>
+
+<div class="screen on" id="menu">
+  <div class="card">
+    <h1>Slalom</h1>
+    <p class="note">Pujottele porttien läpi mahdollisimman nopeasti.</p>
+    <ul class="rules">
+      <li><b>Kallista sivulle</b>: laskija kääntyy.</li>
+      <li><b>Kallista eteen</b>: vauhti kasvaa. <b>Taakse</b>: vauhti hidastuu.</li>
+      <li>Laske jokaisen portin <b>lippujen välistä</b>. Ohitettu portti = +3 s, kolmas ohitus = hylkäys.</li>
+      <li>Kuusi tai kivi kaataa: +2 s ja vauhti nollaan.</li>
+      <li>Rata: 40 porttia, vauhti kiihtyy ja portit tiivistyvät.</li>
+    </ul>
+    <div class="legend">
+      <span><i class="flag" style="background:var(--ok)"></i>sininen portti</span>
+      <span><i class="flag" style="background:var(--bad)"></i>oranssi portti</span>
+      <span>✓ läpi · ✕ ohi</span>
+    </div>
+    <label for="nick">Nimimerkki</label>
+    <input id="nick" maxlength="16" autocomplete="nickname" placeholder="esim. Pujottelija">
+    <div class="err" id="nickErr"></div>
+    <button class="big" id="startBtn">Aloita lasku</button>
+    <button class="ghost" id="soundBtn">Äänet: päällä</button>
+    <h2 style="margin-top:18px">Top 10</h2>
+    <div id="menuTop"></div>
+    <p class="note" style="margin-top:10px">Pidä puhelinta pystyssä normaalissa pelikulmassa lähtölaskennan ajan, niin se kalibroidaan nollakohdaksi.</p>
+  </div>
+</div>
+
+<div class="screen" id="over">
+  <div class="card">
+    <h2 id="overTitle">Maalissa!</h2>
+    <div class="big-score" id="overTime">0:00.0</div>
+    <div class="stats">
+      <div><b id="oGates">0</b>porttia ✓</div>
+      <div><b id="oMiss">0</b>ohitettu ✕</div>
+      <div><b id="oFall">0</b>kaatumista</div>
+      <div><b id="oPen">0 s</b>sakot</div>
+    </div>
+    <p class="note" id="overPlace"></p>
+    <div id="overTop"></div>
+    <button class="big" id="againBtn">Uusi lasku</button>
+    <button class="ghost" id="menuBtn">Valikkoon</button>
+  </div>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d');
+const C = { ok:'#56b4e9', okD:'#1f6f9e', bad:'#ff8c1a', badD:'#a85400', warn:'#f0e442', snow:'#f3f7fb', ink:'#0f2a44' };
+const GATES = location.hash === '#lyhyt' ? 6 : 40;
+const MAX_MISS = 3, MISS_PEN = 3, FALL_PEN = 2;
+
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+const K_SCORES = 'slalom.scores.v1', K_NICK = 'slalom.nick', K_SOUND = 'slalom.sound';
+
+let W = 0, H = 0, U = 1, DPR = 1;
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  cv.width = W * DPR; cv.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  U = Math.min(W, 480) / 400;
+}
+addEventListener('resize', resize); resize();
+
+/* ---------- Äänet ---------- */
+let soundOn = store.get(K_SOUND, true);
+let ac = null, swishGain = null, swishFilter = null;
+function initAudio() {
+  if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
+  try {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    const len = ac.sampleRate * 2, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
+    swishFilter = ac.createBiquadFilter(); swishFilter.type = 'bandpass'; swishFilter.frequency.value = 900; swishFilter.Q.value = 0.8;
+    swishGain = ac.createGain(); swishGain.gain.value = 0;
+    src.connect(swishFilter).connect(swishGain).connect(ac.destination); src.start();
+  } catch { ac = null; }
+}
+function tone(freq, dur, type = 'sine', vol = 0.18, when = 0, slide = 0) {
+  if (!ac || !soundOn) return;
+  const t = ac.currentTime + when, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(freq, t);
+  if (slide) o.frequency.exponentialRampToValueAtTime(slide, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(ac.destination); o.start(t); o.stop(t + dur + 0.05);
+}
+function thud() {
+  if (!ac || !soundOn) return;
+  const t = ac.currentTime, len = ac.sampleRate * 0.4, buf = ac.createBuffer(1, len, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2;
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = buf; f.type = 'lowpass'; f.frequency.value = 500; g.gain.value = 0.7;
+  s.connect(f).connect(g).connect(ac.destination); s.start(t);
+  tone(120, 0.3, 'triangle', 0.3, 0, 60);
+}
+const sfx = {
+  gate() { tone(880, 0.12, 'sine', 0.15); tone(1320, 0.18, 'sine', 0.12, 0.06); },
+  miss() { tone(300, 0.25, 'square', 0.08, 0, 180); },
+  fall() { thud(); },
+  beep(hi) { tone(hi ? 1046 : 523, hi ? 0.4 : 0.15, 'square', 0.08); },
+  finish() { [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.25, 'triangle', 0.18, i * 0.12)); },
+  dsq() { [392, 330, 262].forEach((f, i) => tone(f, 0.3, 'sawtooth', 0.08, i * 0.2)); }
+};
+function setSwish(level, freq) {
+  if (!swishGain) return;
+  const t = ac.currentTime;
+  swishGain.gain.setTargetAtTime(soundOn ? level : 0, t, 0.08);
+  swishFilter.frequency.setTargetAtTime(freq, t, 0.1);
+}
+function updateSoundUI() {
+  $('soundBtn').textContent = 'Äänet: ' + (soundOn ? 'päällä' : 'pois');
+  $('hSound').textContent = soundOn ? '🔊' : '🔇';
+}
+function toggleSound() { soundOn = !soundOn; store.set(K_SOUND, soundOn); updateSoundUI(); initAudio(); if (!soundOn) setSwish(0, 900); }
+$('soundBtn').onclick = toggleSound;
+$('hSound').onclick = toggleSound;
+updateSoundUI();
+
+/* ---------- Ohjaus: kallistus + varaohjaus ---------- */
+const tilt = { got: false, gamma: 0, beta: 0, base: 45, samples: [] };
+function onOrient(e) {
+  if (e.gamma == null || e.beta == null) return;
+  tilt.got = true;
+  // Pystyasento; vaaka-asennossa vaihdetaan akselit
+  const a = (screen.orientation && screen.orientation.angle) ?? window.orientation ?? 0;
+  let g = e.gamma, b = e.beta;
+  if (a === 90) { g = e.beta; b = -e.gamma; }
+  else if (a === -90 || a === 270) { g = -e.beta; b = e.gamma; }
+  tilt.gamma = g; tilt.beta = b;
+  if (state && state.phase === 'count') tilt.samples.push(b);
+}
+addEventListener('deviceorientation', onOrient);
+async function askMotion() {
+  try {
+    if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      await DeviceOrientationEvent.requestPermission();
+    }
+  } catch {}
+}
+
+const keys = {};
+addEventListener('keydown', e => { keys[e.key] = true; if (e.key.startsWith('Arrow') && state && state.phase !== 'menu') e.preventDefault(); });
+addEventListener('keyup', e => { keys[e.key] = false; });
+
+const touch = { on: false, x: 0, y: 0 };
+cv.addEventListener('pointerdown', e => { touch.on = true; touch.x = e.clientX; touch.y = e.clientY; });
+cv.addEventListener('pointermove', e => { if (touch.on) { touch.x = e.clientX; touch.y = e.clientY; } });
+addEventListener('pointerup', () => { touch.on = false; });
+addEventListener('pointercancel', () => { touch.on = false; });
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+function dead(v, dz) { return Math.abs(v) < dz ? 0 : Math.sign(v) * (Math.abs(v) - dz) / (1 - dz); }
+
+// Palauttaa {steer: -1..1, speed: -1..1}
+function readInput() {
+  let steer = 0, speed = 0;
+  if (tilt.got) {
+    steer = dead(clamp(tilt.gamma / 28, -1, 1), 0.08);
+    speed = dead(clamp((tilt.base - tilt.beta) / 22, -1, 1), 0.1); // eteen = beta pienenee
+  } else if (touch.on && state.useTouch) {
+    steer = dead(clamp((touch.x - W / 2) / (W * 0.35), -1, 1), 0.06);
+    speed = dead(clamp((H * 0.6 - touch.y) / (H * 0.3), -1, 1), 0.1);
+  }
+  if (keys.ArrowLeft || keys.a) steer = -1;
+  if (keys.ArrowRight || keys.d) steer = 1;
+  if (keys.ArrowUp || keys.w) speed = 1;
+  if (keys.ArrowDown || keys.s) speed = -1;
+  return { steer, speed };
+}
+
+/* ---------- Rata ---------- */
+let state = null;
+function rnd(a, b) { return a + Math.random() * (b - a); }
+
+function buildCourse() {
+  const gates = [], obs = [];
+  const margin = 38 * U;
+  let y = 520 * U, side = Math.random() < 0.5 ? -1 : 1;
+  for (let i = 0; i < GATES; i++) {
+    const p = i / Math.max(1, GATES - 1);
+    const gap = lerp(150, 100, p) * U;
+    const off = rnd(0.12, 0.3) * W * side;
+    const cx = clamp(W / 2 + off, margin + gap / 2 + 10 * U, W - margin - gap / 2 - 10 * U);
+    gates.push({ y, cx, gap, col: i % 2, done: 0, i });
+    side = -side;
+    y += lerp(310, 200, p) * U;
+  }
+  const finishY = y + 120 * U;
+  // linja porttien välillä: esteet pidetään poissa ajolinjalta
+  const pathX = yy => {
+    if (yy <= gates[0].y) return gates[0].cx;
+    for (let i = 0; i < gates.length - 1; i++) {
+      const a = gates[i], b = gates[i + 1];
+      if (yy <= b.y) return lerp(a.cx, b.cx, (yy - a.y) / (b.y - a.y));
+    }
+    return gates[gates.length - 1].cx;
+  };
+  for (let yy = 700 * U; yy < finishY - 150 * U; yy += rnd(70, 140) * U) {
+    const p = yy / finishY;
+    const n = Math.random() < 0.35 + p * 0.5 ? 2 : 1;
+    for (let k = 0; k < n; k++) {
+      const x = rnd(margin + 10 * U, W - margin - 10 * U);
+      const oy = yy + rnd(-30, 30) * U;
+      const near = gates.some(g => Math.abs(g.y - oy) < 70 * U && Math.abs(x - g.cx) < g.gap / 2 + 40 * U);
+      if (near || Math.abs(x - pathX(oy)) < lerp(95, 70, p) * U) continue;
+      const tree = Math.random() < 0.65;
+      obs.push({ x, y: oy, r: (tree ? 15 : 11) * U, tree, hit: false, s: rnd(0.85, 1.2) });
+    }
+  }
+  // reunametsä (koriste, ei törmäystä)
+  const edge = [];
+  for (let yy = -200; yy < finishY + 1500 * U; yy += rnd(28, 46) * U) {
+    edge.push({ x: rnd(-6, margin - 12 * U), y: yy, s: rnd(0.8, 1.25) });
+    edge.push({ x: W - rnd(-6, margin - 12 * U), y: yy + rnd(0, 20) * U, s: rnd(0.8, 1.25) });
+  }
+  return { gates, obs, edge, finishY, margin };
+}
+
+function newGame() {
+  const course = buildCourse();
+  state = {
+    phase: 'count', countT: 3.2, lastBeep: 4, useTouch: false, touchHint: 0,
+    ...course,
+    x: W / 2, dist: 0, vx: 0, v: 0, t: 0, pen: 0, miss: 0, falls: 0, passed: 0,
+    fallT: 0, invT: 0, next: 0, trail: [], pops: [], snowT: 0, result: null
+  };
+  tilt.samples = [];
+  $('hud').style.display = 'flex';
+  showScreen(null);
+  updateHud();
+}
+
+/* ---------- Pelilogiikka ---------- */
+const skierY = () => H * 0.74;
+function baseSpeed() {
+  const p = clamp(state.dist / state.finishY, 0, 1);
+  return lerp(230, 400, p) * U;
+}
+
+function update(dt) {
+  const s = state;
+  if (s.phase === 'count') {
+    s.countT -= dt;
+    const c = Math.ceil(s.countT);
+    if (c < s.lastBeep && c >= 0) { s.lastBeep = c; if (c > 0) sfx.beep(false); }
+    if (s.countT <= 0) {
+      if (tilt.samples.length > 5) {
+        const arr = tilt.samples.slice(-30).sort((a, b) => a - b);
+        tilt.base = arr[Math.floor(arr.length / 2)];
+      }
+      if (!tilt.got) { s.useTouch = true; s.touchHint = 4; }
+      s.phase = 'run'; sfx.beep(true);
+    }
+    return;
+  }
+  if (s.phase !== 'run') return;
+  s.t += dt;
+  s.touchHint = Math.max(0, s.touchHint - dt);
+  const inp = readInput();
+
+  if (s.fallT > 0) {
+    s.fallT -= dt; s.v = 0; s.vx *= 0.9;
+    if (s.fallT <= 0) s.invT = 0.9;
+  } else {
+    s.invT = Math.max(0, s.invT - dt);
+    const mul = inp.speed >= 0 ? 1 + inp.speed * 0.75 : 1 + inp.speed * 0.6;
+    const target = baseSpeed() * mul;
+    s.v += (target - s.v) * Math.min(1, dt * (target > s.v ? 1.6 : 3));
+    const maxLat = (170 + 0.45 * s.v / U) * U;
+    s.vx += (inp.steer * maxLat - s.vx) * Math.min(1, dt * 7);
+  }
+  s.dist += s.v * dt;
+  s.x += s.vx * dt;
+  const lim = s.margin - 4 * U;
+  if (s.x < lim) { s.x = lim; s.vx = Math.max(0, s.vx); }
+  if (s.x > W - lim) { s.x = W - lim; s.vx = Math.min(0, s.vx); }
+
+  if (s.v > 0) {
+    s.trail.push({ x: s.x, y: s.dist, a: Math.atan2(s.vx, Math.max(40, s.v)) });
+    if (s.trail.length > 160) s.trail.shift();
+  }
+
+  // portit
+  while (s.next < s.gates.length && s.dist >= s.gates[s.next].y) {
+    const g = s.gates[s.next];
+    const ok = Math.abs(s.x - g.cx) <= g.gap / 2;
+    g.done = ok ? 1 : -1;
+    if (ok) { s.passed++; sfx.gate(); s.pops.push({ x: g.cx, y: g.y, txt: '✓', c: C.okD, t: 0.9 }); }
+    else {
+      s.miss++; s.pen += MISS_PEN; sfx.miss();
+      s.pops.push({ x: g.cx, y: g.y, txt: '✕ +3 s', c: C.badD, t: 1.3 });
+      if (s.miss >= MAX_MISS) { endGame(false); return; }
+    }
+    s.next++;
+  }
+  // esteet
+  if (s.fallT <= 0 && s.invT <= 0) {
+    const r = 9 * U;
+    for (const o of s.obs) {
+      if (o.hit) continue;
+      const dy = o.y - s.dist;
+      if (dy < -40 * U || dy > 40 * U) continue;
+      const dx = o.x - s.x;
+      const rr = (o.tree ? o.r * 0.7 * o.s : o.r * o.s) + r;
+      if (dx * dx + dy * dy < rr * rr) {
+        o.hit = true; s.falls++; s.pen += FALL_PEN; s.fallT = 1.0; s.v = 0;
+        s.vx = (dx > 0 ? -1 : 1) * 60 * U; sfx.fall();
+        s.pops.push({ x: s.x, y: s.dist, txt: 'Kaatuminen +2 s', c: C.badD, t: 1.4 });
+        if (navigator.vibrate) try { navigator.vibrate(120); } catch {}
+        break;
+      }
+    }
+  }
+  for (const p of s.pops) p.t -= dt;
+  s.pops = s.pops.filter(p => p.t > 0);
+
+  if (s.dist >= s.finishY) { endGame(true); return; }
+
+  const speedLvl = clamp(s.v / (600 * U), 0, 1);
+  setSwish(0.05 + speedLvl * 0.12 + Math.abs(s.vx) / (900 * U) * 0.15, 500 + speedLvl * 1200);
+  updateHud();
+}
+
+function fmt(t) {
+  const m = Math.floor(t / 60), sec = t - m * 60;
+  return m + ':' + (sec < 10 ? '0' : '') + sec.toFixed(1);
+}
+function updateHud() {
+  const s = state;
+  $('hTime').textContent = fmt(s.t + s.pen);
+  $('hGate').textContent = 'Portti ' + Math.min(s.next, GATES) + '/' + GATES;
+  $('hMiss').textContent = '✕ ' + s.miss + '/' + MAX_MISS;
+  $('hFall').textContent = 'Kaatumiset ' + s.falls;
+}
+
+/* ---------- Piirto ---------- */
+function sy(worldY) { return skierY() - (worldY - state.dist); }
+
+function drawTree(x, y, s, hit) {
+  const h = 34 * U * s, w = 15 * U * s;
+  ctx.fillStyle = '#0003';
+  ctx.beginPath(); ctx.ellipse(x + 5 * U, y + 3 * U, w * 0.9, 5 * U * s, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#5b3a1e'; ctx.fillRect(x - 2.5 * U * s, y - 5 * U * s, 5 * U * s, 8 * U * s);
+  ctx.fillStyle = hit ? '#3b5d4a' : '#1d5b3f';
+  for (let k = 0; k < 3; k++) {
+    const yy = y - 4 * U * s - k * h * 0.26, ww = w * (1 - k * 0.24);
+    ctx.beginPath(); ctx.moveTo(x - ww, yy); ctx.lineTo(x + ww, yy); ctx.lineTo(x, yy - h * 0.48); ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = '#ffffffcc';
+  ctx.beginPath(); ctx.moveTo(x - w * 0.28, y - h * 0.62); ctx.lineTo(x + w * 0.28, y - h * 0.62); ctx.lineTo(x, y - h * 0.86); ctx.closePath(); ctx.fill();
+}
+function drawRock(x, y, r) {
+  ctx.fillStyle = '#0002'; ctx.beginPath(); ctx.ellipse(x + 3 * U, y + 3 * U, r * 1.1, r * 0.6, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#6b7480';
+  ctx.beginPath(); ctx.moveTo(x - r, y + r * 0.3); ctx.lineTo(x - r * 0.6, y - r * 0.6); ctx.lineTo(x + r * 0.3, y - r * 0.8);
+  ctx.lineTo(x + r, y - r * 0.1); ctx.lineTo(x + r * 0.7, y + r * 0.5); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#f3f7fbdd';
+  ctx.beginPath(); ctx.moveTo(x - r * 0.6, y - r * 0.6); ctx.lineTo(x + r * 0.3, y - r * 0.8); ctx.lineTo(x + r * 0.1, y - r * 0.4); ctx.lineTo(x - r * 0.4, y - r * 0.3); ctx.closePath(); ctx.fill();
+}
+function drawFlag(x, y, col, dark, dir) {
+  ctx.strokeStyle = '#333'; ctx.lineWidth = 2.5 * U;
+  ctx.beginPath(); ctx.moveTo(x, y + 2 * U); ctx.lineTo(x, y - 30 * U); ctx.stroke();
+  ctx.fillStyle = col; ctx.strokeStyle = dark; ctx.lineWidth = 1.5 * U;
+  ctx.beginPath(); ctx.moveTo(x, y - 30 * U); ctx.lineTo(x + dir * 18 * U, y - 26 * U); ctx.lineTo(x + dir * 18 * U, y - 12 * U); ctx.lineTo(x, y - 14 * U); ctx.closePath();
+  ctx.fill(); ctx.stroke();
+}
+function drawGate(g, isNext) {
+  const y = sy(g.y);
+  if (y < -60 || y > H + 60) return;
+  const L = g.cx - g.gap / 2, R = g.cx + g.gap / 2;
+  const col = g.col ? C.bad : C.ok, dark = g.col ? C.badD : C.okD;
+  // maaviiva porttiin
+  ctx.strokeStyle = g.done === -1 ? C.bad + '88' : col + '55'; ctx.lineWidth = 3 * U;
+  ctx.setLineDash([6 * U, 6 * U]);
+  ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(R, y); ctx.stroke(); ctx.setLineDash([]);
+  if (isNext) {
+    ctx.strokeStyle = C.ink; ctx.lineWidth = 2 * U;
+    ctx.beginPath(); ctx.moveTo(g.cx - 8 * U, y + 18 * U); ctx.lineTo(g.cx, y + 10 * U); ctx.lineTo(g.cx + 8 * U, y + 18 * U); ctx.stroke();
+  }
+  drawFlag(L, y, col, dark, 1);
+  drawFlag(R, y, col, dark, -1);
+  if (g.done) {
+    ctx.font = `800 ${18 * U}px system-ui`; ctx.textAlign = 'center';
+    ctx.fillStyle = g.done > 0 ? C.okD : C.badD;
+    ctx.fillText(g.done > 0 ? '✓' : '✕', g.cx, y - 6 * U);
+  }
+}
+function drawSkier(s) {
+  const x = s.x, y = skierY();
+  const a = s.fallT > 0 ? (1 - s.fallT) * 7 : Math.atan2(s.vx, Math.max(60 * U, s.v));
+  const blink = s.invT > 0 && Math.floor(s.invT * 12) % 2 === 0;
+  if (blink) return;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(a);
+  ctx.fillStyle = '#0f2a4433'; ctx.beginPath(); ctx.ellipse(4 * U, 4 * U, 10 * U, 16 * U, 0, 0, 7); ctx.fill();
+  // sukset
+  ctx.strokeStyle = C.ink; ctx.lineWidth = 3.5 * U; ctx.lineCap = 'round';
+  const spread = s.fallT > 0 ? 9 : 5;
+  ctx.beginPath(); ctx.moveTo(-spread * U, 18 * U); ctx.lineTo(-spread * U, -22 * U); ctx.moveTo(spread * U, 18 * U); ctx.lineTo(spread * U, -22 * U); ctx.stroke();
+  // sauvat
+  ctx.strokeStyle = '#555'; ctx.lineWidth = 1.6 * U;
+  ctx.beginPath(); ctx.moveTo(-10 * U, -2 * U); ctx.lineTo(-14 * U, 14 * U); ctx.moveTo(10 * U, -2 * U); ctx.lineTo(14 * U, 14 * U); ctx.stroke();
+  // vartalo
+  ctx.fillStyle = C.warn; ctx.strokeStyle = C.ink; ctx.lineWidth = 1.5 * U;
+  ctx.beginPath(); ctx.ellipse(0, 0, 9 * U, 11 * U, 0, 0, 7); ctx.fill(); ctx.stroke();
+  // kypärä
+  ctx.fillStyle = C.ink; ctx.beginPath(); ctx.arc(0, -8 * U, 6 * U, 0, 7); ctx.fill();
+  ctx.fillStyle = C.ok; ctx.fillRect(-4 * U, -12 * U, 8 * U, 2.5 * U);
+  ctx.restore();
+}
+
+function draw() {
+  const s = state;
+  ctx.fillStyle = C.snow; ctx.fillRect(0, 0, W, H);
+  if (!s) return;
+  // lumen kuviot
+  ctx.strokeStyle = '#dbe6f0'; ctx.lineWidth = 1.5;
+  const step = 90 * U, off = s.dist % step;
+  for (let k = -1; k < H / step + 2; k++) {
+    const yy = k * step + off;
+    ctx.beginPath(); ctx.moveTo(W * 0.15, yy); ctx.quadraticCurveTo(W * 0.35, yy - 14 * U, W * 0.5, yy + 4 * U); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(W * 0.55, yy + step / 2); ctx.quadraticCurveTo(W * 0.72, yy + step / 2 + 12 * U, W * 0.88, yy + step / 2 - 4 * U); ctx.stroke();
+  }
+  // jäljet
+  if (s.trail.length > 1) {
+    ctx.strokeStyle = '#b8c9da'; ctx.lineWidth = 2 * U;
+    for (const sideOff of [-5, 5]) {
+      ctx.beginPath();
+      s.trail.forEach((p, i) => {
+        const px = p.x + Math.cos(p.a) * sideOff * U, py = sy(p.y);
+        i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+      });
+      ctx.stroke();
+    }
+  }
+  // maali
+  const fy = sy(s.finishY);
+  if (fy > -40 && fy < H + 40) {
+    const n = 12, cw = (W - 2 * s.margin) / n;
+    for (let i = 0; i < n; i++) {
+      ctx.fillStyle = i % 2 ? C.ink : '#fff'; ctx.fillRect(s.margin + i * cw, fy - 6 * U, cw, 6 * U);
+      ctx.fillStyle = i % 2 ? '#fff' : C.ink; ctx.fillRect(s.margin + i * cw, fy, cw, 6 * U);
+    }
+    ctx.fillStyle = C.ink; ctx.font = `800 ${22 * U}px system-ui`; ctx.textAlign = 'center';
+    ctx.fillText('MAALI', W / 2, fy - 14 * U);
+  }
+  // portit, esteet ja reunametsä syvyysjärjestyksessä (ylempänä = takana)
+  const items = [];
+  for (const g of s.gates) { const y = sy(g.y); if (y > -80 && y < H + 80) items.push([y, 0, g]); }
+  for (const o of s.obs) { const y = sy(o.y); if (y > -80 && y < H + 80) items.push([y, 1, o]); }
+  for (const e of s.edge) { const y = sy(e.y); if (y > -80 && y < H + 80) items.push([y, 2, e]); }
+  items.sort((a, b) => a[0] - b[0]);
+  const nextG = s.gates[s.next];
+  let skierDrawn = false;
+  for (const [y, t, o] of items) {
+    if (!skierDrawn && y > skierY()) { drawSkier(s); skierDrawn = true; }
+    if (t === 0) drawGate(o, o === nextG);
+    else if (t === 1) o.tree ? drawTree(o.x, y, o.s, o.hit) : drawRock(o.x, y, o.r * o.s);
+    else drawTree(o.x, y, o.s, false);
+  }
+  if (!skierDrawn) drawSkier(s);
+  // HUD-tausta
+  const hg = ctx.createLinearGradient(0, 0, 0, 110);
+  hg.addColorStop(0, '#f3f7fbf2'); hg.addColorStop(0.7, '#f3f7fbcc'); hg.addColorStop(1, '#f3f7fb00');
+  ctx.fillStyle = hg; ctx.fillRect(0, 0, W, 110);
+  // ponnahdustekstit
+  ctx.textAlign = 'center';
+  for (const p of s.pops) {
+    ctx.globalAlpha = clamp(p.t, 0, 1);
+    ctx.font = `800 ${20 * U}px system-ui`;
+    ctx.lineWidth = 4; ctx.strokeStyle = '#fff'; ctx.strokeText(p.txt, p.x, sy(p.y) - 40 * U - (1.4 - p.t) * 30 * U);
+    ctx.fillStyle = p.c; ctx.fillText(p.txt, p.x, sy(p.y) - 40 * U - (1.4 - p.t) * 30 * U);
+  }
+  ctx.globalAlpha = 1;
+  // nopeusmittari
+  if (s.phase === 'run' || s.phase === 'count') {
+    const bw = Math.min(W - 40, 220), bx = (W - bw) / 2, by = H - 26 - (parseFloat(getComputedStyle(document.body).getPropertyValue('--sab')) || 0);
+    const lvl = clamp(s.v / (700 * U), 0, 1);
+    ctx.fillStyle = '#0f2a4422'; ctx.fillRect(bx, by, bw, 10);
+    ctx.fillStyle = C.ink; ctx.fillRect(bx, by, bw * lvl, 10);
+    ctx.font = `700 12px system-ui`; ctx.fillStyle = C.ink; ctx.textAlign = 'center';
+    ctx.fillText(Math.round(s.v / U / 6) + ' km/h', W / 2, by - 5);
+  }
+  if (s.phase === 'count') {
+    ctx.fillStyle = '#0f2a44cc'; ctx.fillRect(0, H * 0.3, W, 130 * U);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+    ctx.font = `800 ${56 * U}px system-ui`;
+    ctx.fillText(Math.max(1, Math.ceil(s.countT)), W / 2, H * 0.3 + 62 * U);
+    ctx.font = `600 ${15 * U}px system-ui`;
+    ctx.fillText('Pidä puhelin pelikulmassa: kalibroidaan', W / 2, H * 0.3 + 100 * U);
+  }
+  if (s.touchHint > 0) {
+    ctx.globalAlpha = clamp(s.touchHint, 0, 1);
+    ctx.fillStyle = '#0f2a44dd'; ctx.fillRect(10, H * 0.42, W - 20, 64 * U);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = `700 ${14 * U}px system-ui`;
+    ctx.fillText('Kallistusanturia ei saatu käyttöön.', W / 2, H * 0.42 + 26 * U);
+    ctx.fillText('Ohjaa sormella tai nuolinäppäimillä.', W / 2, H * 0.42 + 48 * U);
+    ctx.globalAlpha = 1;
+  }
+}
+
+/* ---------- Tulokset ---------- */
+function esc(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function topTable(list, meIdx) {
+  if (!list.length) return '<p class="note">Ei vielä tuloksia.</p>';
+  return '<table>' + list.map((r, i) =>
+    `<tr class="${i === meIdx ? 'me' : ''}"><td>${i + 1}.</td><td>${esc(r.nick)}</td><td class="n">${fmt(r.time)}</td><td class="n">${r.miss ? '✕' + r.miss : ''}</td></tr>`
+  ).join('') + '</table>';
+}
+function scores() { const s = store.get(K_SCORES, []); return Array.isArray(s) ? s : []; }
+
+function endGame(finished) {
+  const s = state;
+  s.phase = 'over';
+  setSwish(0, 900);
+  const total = s.t + s.pen;
+  let list = scores(), meIdx = -1;
+  if (finished && GATES === 40) {
+    const rec = { nick: store.get(K_NICK, 'Nimetön'), time: Math.round(total * 10) / 10, miss: s.miss, falls: s.falls, date: Date.now() };
+    list.push(rec); list.sort((a, b) => a.time - b.time); list = list.slice(0, 10);
+    meIdx = list.indexOf(rec); store.set(K_SCORES, list);
+  }
+  finished ? sfx.finish() : sfx.dsq();
+  $('overTitle').textContent = finished ? 'Maalissa!' : 'Hylätty: 3 porttia ohi';
+  $('overTime').textContent = finished ? fmt(total) : '–';
+  $('oGates').textContent = s.passed; $('oMiss').textContent = s.miss; $('oFall').textContent = s.falls;
+  $('oPen').textContent = s.pen + ' s';
+  $('overPlace').textContent = !finished ? 'Hylätty lasku ei pääse listalle.' :
+    GATES !== 40 ? 'Lyhyt testirata ei mene listalle.' :
+    meIdx >= 0 ? `Sijoitus top 10 -listalla: ${meIdx + 1}.` : 'Ei mahtunut top 10 -listalle tällä kertaa.';
+  $('overTop').innerHTML = topTable(list, meIdx);
+  setTimeout(() => showScreen('over'), finished ? 900 : 600);
+}
+
+function showScreen(id) {
+  for (const el of document.querySelectorAll('.screen')) el.classList.toggle('on', el.id === id);
+}
+function showMenu() {
+  $('hud').style.display = 'none';
+  state = null;
+  $('menuTop').innerHTML = topTable(scores(), -1);
+  showScreen('menu');
+}
+
+$('nick').value = store.get(K_NICK, '');
+$('nick').addEventListener('input', () => { $('nickErr').textContent = ''; });
+async function start() {
+  const n = $('nick').value.trim();
+  if (!n) { $('nickErr').textContent = 'Anna nimimerkki ennen laskua.'; $('nick').focus(); return; }
+  store.set(K_NICK, n);
+  $('nick').blur();
+  initAudio();
+  await askMotion();
+  newGame();
+}
+$('startBtn').onclick = start;
+$('nick').addEventListener('keydown', e => { if (e.key === 'Enter') start(); });
+$('againBtn').onclick = async () => { initAudio(); await askMotion(); newGame(); };
+$('menuBtn').onclick = showMenu;
+
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (state && !document.hidden) update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+document.addEventListener('visibilitychange', () => { last = performance.now(); if (document.hidden) setSwish(0, 900); });
+showMenu();
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
