@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b1730">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Joulumyräkkä</title>
+<meta name="claude:search" content="Jouluinen mobiilipeli, jossa tökitään sormella taivaalta putoavia lumihiutaleita, tonttuja ja lahjoja ennen kuin ne ehtivät maahan. Lumisade kiihtyy ja lumipeite kasvaa, kunnes peli päättyy. Tummansininen yötaivas, valkoinen lumi ja tuloslista. Tap-peli, joulupeli.">
+
+<style>
+  :root { --ok:#56b4e9; --bad:#ff8c1a; --warn:#f0e442; --fg:#f4f7ff; --bg:#0b1730; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow:hidden;
+    touch-action:none; user-select:none; -webkit-user-select:none; overscroll-behavior:none; }
+  canvas { position:fixed; inset:0; width:100%; height:100%; display:block; }
+  #hud { position:fixed; left:0; right:0; top:0; padding: calc(env(safe-area-inset-top) + 8px) 12px 8px;
+    display:flex; gap:10px; align-items:center; justify-content:space-between; pointer-events:none;
+    font-weight:700; text-shadow:0 1px 3px #000a; }
+  #hud .score { font-size:26px; }
+  .meters { display:flex; flex-direction:column; gap:5px; min-width:150px; max-width:46vw; }
+  .meter { font-size:12px; }
+  .bar { height:8px; background:#ffffff26; border-radius:4px; overflow:hidden; margin-top:2px; }
+  .bar > i { display:block; height:100%; width:0; background:var(--ok); transition: width .2s; }
+  .bar.danger > i { background:var(--bad); }
+  #pauseBtn { pointer-events:auto; background:#ffffff22; border:0; color:var(--fg); font-size:20px;
+    width:40px; height:40px; border-radius:10px; }
+  .screen { position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
+    padding:20px; background:#0b1730d9; z-index:5; overflow:auto; touch-action:pan-y; }
+  .card { background:#13264d; border:1px solid #ffffff22; border-radius:18px; padding:22px; max-width:420px;
+    width:100%; box-shadow:0 10px 40px #0008; }
+  h1 { margin:0 0 6px; font-size:32px; text-align:center; }
+  h2 { margin:0 0 10px; font-size:24px; text-align:center; }
+  p { line-height:1.45; margin:8px 0; }
+  .legend { display:flex; justify-content:space-around; margin:14px 0; text-align:center; font-size:14px; }
+  .legend canvas { position:static; width:54px; height:54px; display:block; margin:0 auto 4px; }
+  input { width:100%; font-size:18px; padding:10px 12px; border-radius:10px; border:1px solid #ffffff44;
+    background:#0b1730; color:var(--fg); margin:6px 0 4px; user-select:text; -webkit-user-select:text; }
+  button.big { width:100%; font-size:20px; font-weight:700; padding:14px; border:0; border-radius:12px;
+    background:var(--ok); color:#06203a; margin-top:12px; cursor:pointer; }
+  button.ghost { width:100%; font-size:16px; padding:10px; border:1px solid #ffffff44; border-radius:12px;
+    background:transparent; color:var(--fg); margin-top:8px; cursor:pointer; }
+  .err { color:var(--warn); font-size:14px; min-height:18px; }
+  table { width:100%; border-collapse:collapse; font-size:15px; margin-top:8px; }
+  td { padding:5px 6px; border-bottom:1px solid #ffffff1a; }
+  td.n { text-align:right; font-variant-numeric:tabular-nums; }
+  tr.me td { background:#56b4e933; font-weight:700; }
+  .big-score { font-size:44px; font-weight:800; text-align:center; margin:4px 0; }
+  .reason { text-align:center; color:var(--warn); }
+  .stats { display:flex; justify-content:space-around; text-align:center; font-size:14px; margin:10px 0; }
+  .stats b { display:block; font-size:20px; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud" class="hidden">
+  <div class="score" id="score">0</div>
+  <div class="meters">
+    <div class="meter">Hautautunut <span id="buriedTxt">0 / 50</span><div class="bar" id="buriedBar"><i></i></div></div>
+    <div class="meter">Lumipeite <span id="snowTxt">0 %</span><div class="bar" id="snowBar"><i></i></div></div>
+  </div>
+  <button id="pauseBtn" aria-label="Tauko">⏸</button>
+</div>
+
+<div class="screen" id="start">
+  <div class="card">
+    <h1>❄ Joulumyräkkä</h1>
+    <p>Tökkää putoavia asioita sormella ennen kuin ne ehtivät maahan. Lumisade kiihtyy koko ajan!</p>
+    <div class="legend">
+      <div><canvas id="lg0" width="108" height="108"></canvas>Hiutale<br><b>1</b></div>
+      <div><canvas id="lg1" width="108" height="108"></canvas>Tonttu<br><b>5</b></div>
+      <div><canvas id="lg2" width="108" height="108"></canvas>Lahja<br><b>10</b></div>
+    </div>
+    <p>Maahan päässeet hiutaleet kasvattavat lumipeitettä. Maahan päässeet tontut ja lahjat hautautuvat.</p>
+    <p><b>Peli päättyy</b>, kun lumeen on hautautunut tonttuja ja lahjoja 50 pisteen edestä tai lumi peittää puolet näytöstä.</p>
+    <label for="nick">Nimimerkki</label>
+    <input id="nick" maxlength="16" autocomplete="off" placeholder="Kirjoita nimimerkki">
+    <div class="err" id="nickErr"></div>
+    <button class="big" id="playBtn">Aloita</button>
+    <button class="ghost" id="topBtn">Tuloslista</button>
+  </div>
+</div>
+
+<div class="screen hidden" id="paused">
+  <div class="card">
+    <h2>Tauko</h2>
+    <button class="big" id="resumeBtn">Jatka</button>
+    <button class="ghost" id="quitBtn">Lopeta peli</button>
+  </div>
+</div>
+
+<div class="screen hidden" id="over">
+  <div class="card">
+    <h2>Peli päättyi</h2>
+    <div class="reason" id="reason"></div>
+    <div class="big-score" id="finalScore">0</div>
+    <div class="stats">
+      <div><b id="stFlake">0</b>hiutaletta</div>
+      <div><b id="stElf">0</b>tonttua</div>
+      <div><b id="stGift">0</b>lahjaa</div>
+      <div><b id="stTime">0 s</b>aika</div>
+    </div>
+    <div id="overList"></div>
+    <button class="big" id="againBtn">Pelaa uudelleen</button>
+    <button class="ghost" id="menuBtn">Alkuvalikko</button>
+  </div>
+</div>
+
+<div class="screen hidden" id="tops">
+  <div class="card">
+    <h2>Tuloslista</h2>
+    <div id="topList"></div>
+    <button class="big" id="topBack">Takaisin</button>
+  </div>
+</div>
+
+<script>
+(() => {
+"use strict";
+const NICK_KEY = "joulumyrakka.nick";
+const SCORE_KEY = "joulumyrakka.scores.v1";
+const BURY_LIMIT = 50;
+const SNOW_LIMIT = 0.5;            // osuus näytön korkeudesta
+
+// Tyypit: 0 hiutale, 1 tonttu, 2 lahja
+const TYPES = [
+  { pts: 1,  size: 0.050, speed: 0.10, name: "hiutale" },
+  { pts: 5,  size: 0.070, speed: 0.13, name: "tonttu" },
+  { pts: 10, size: 0.062, speed: 0.16, name: "lahja" },
+];
+
+const cv = document.getElementById("c");
+const ctx = cv.getContext("2d");
+let W = 0, H = 0, DPR = 1, UNIT = 1;
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2.5);
+  W = window.innerWidth; H = window.innerHeight;
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  UNIT = Math.min(W, H * 0.62);
+  makeStars();
+  if (!state.running) drawFrame();
+}
+window.addEventListener("resize", resize);
+
+// ---------- piirtäminen ----------
+let stars = [];
+function makeStars() {
+  stars = [];
+  const n = Math.round(W * H / 9000);
+  for (let i = 0; i < n; i++) stars.push({ x: Math.random() * W, y: Math.random() * H * 0.7, r: Math.random() * 1.3 + 0.3, p: Math.random() * 6.28 });
+}
+
+function drawFlake(g, x, y, r, rot) {
+  g.save(); g.translate(x, y); g.rotate(rot);
+  g.strokeStyle = "#ffffff"; g.lineCap = "round";
+  g.lineWidth = Math.max(2, r * 0.14);
+  g.shadowColor = "#bfe6ff"; g.shadowBlur = r * 0.4;
+  for (let i = 0; i < 6; i++) {
+    g.rotate(Math.PI / 3);
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(0, -r);
+    g.moveTo(0, -r * 0.55); g.lineTo(-r * 0.25, -r * 0.8);
+    g.moveTo(0, -r * 0.55); g.lineTo(r * 0.25, -r * 0.8);
+    g.stroke();
+  }
+  g.restore();
+}
+
+function drawElf(g, x, y, r, rot) {
+  g.save(); g.translate(x, y); g.rotate(rot);
+  // parta
+  g.fillStyle = "#f2f2f2";
+  g.beginPath(); g.moveTo(-r * 0.62, r * 0.05);
+  g.quadraticCurveTo(-r * 0.55, r * 0.95, 0, r * 1.0);
+  g.quadraticCurveTo(r * 0.55, r * 0.95, r * 0.62, r * 0.05); g.closePath(); g.fill();
+  // kasvot
+  g.fillStyle = "#ffd2b0";
+  g.beginPath(); g.ellipse(0, r * 0.05, r * 0.5, r * 0.38, 0, 0, Math.PI * 2); g.fill();
+  // silmät ja nenä
+  g.fillStyle = "#222";
+  g.beginPath(); g.arc(-r * 0.18, r * 0.0, r * 0.06, 0, 7); g.arc(r * 0.18, r * 0.0, r * 0.06, 0, 7); g.fill();
+  g.fillStyle = "#f08a7a";
+  g.beginPath(); g.arc(0, r * 0.15, r * 0.1, 0, 7); g.fill();
+  // tonttulakki
+  g.fillStyle = "#d7263d";
+  g.beginPath(); g.moveTo(-r * 0.62, -r * 0.2); g.quadraticCurveTo(-r * 0.1, -r * 1.1, r * 0.45, -r * 1.2);
+  g.quadraticCurveTo(r * 0.3, -r * 0.6, r * 0.62, -r * 0.2); g.closePath(); g.fill();
+  g.fillStyle = "#ffffff";
+  g.beginPath(); g.roundRect ? g.roundRect(-r * 0.7, -r * 0.32, r * 1.4, r * 0.22, r * 0.11) : g.rect(-r * 0.7, -r * 0.32, r * 1.4, r * 0.22); g.fill();
+  g.beginPath(); g.arc(r * 0.47, -r * 1.2, r * 0.15, 0, 7); g.fill();
+  g.restore();
+}
+
+function drawGift(g, x, y, r, rot) {
+  g.save(); g.translate(x, y); g.rotate(rot);
+  const s = r * 0.85;
+  g.fillStyle = "#2f7fd1";
+  g.fillRect(-s, -s * 0.7, s * 2, s * 1.7);
+  g.fillStyle = "#3c95ea";
+  g.fillRect(-s * 1.08, -s * 0.95, s * 2.16, s * 0.45);
+  g.fillStyle = "#f0e442";
+  g.fillRect(-s * 0.16, -s * 0.95, s * 0.32, s * 1.95);
+  g.fillRect(-s * 1.08, -s * 0.2, s * 2.16, s * 0.26);
+  // rusetti
+  g.beginPath(); g.ellipse(-s * 0.35, -s * 1.12, s * 0.35, s * 0.2, -0.5, 0, 7); g.fill();
+  g.beginPath(); g.ellipse(s * 0.35, -s * 1.12, s * 0.35, s * 0.2, 0.5, 0, 7); g.fill();
+  g.restore();
+}
+const DRAW = [drawFlake, drawElf, drawGift];
+
+function drawLegend() {
+  for (let t = 0; t < 3; t++) {
+    const c = document.getElementById("lg" + t), g = c.getContext("2d");
+    g.clearRect(0, 0, c.width, c.height);
+    DRAW[t](g, 54, t === 1 ? 62 : 58, 38, 0);
+  }
+}
+
+// ---------- pelin tila ----------
+const state = {
+  running: false, paused: false, items: [], buried: [], fx: [],
+  score: 0, buriedPts: 0, snow: 0, t: 0, spawnAcc: 0,
+  caught: [0, 0, 0], last: 0,
+};
+
+function sizeOf(type) { return Math.max(type === 0 ? 20 : 24, UNIT * TYPES[type].size); }
+function snowTopY(x) {
+  const base = H - state.snow * H;
+  return base + Math.sin(x * 0.02 + 1.3) * 4 + Math.sin(x * 0.045) * 3;
+}
+
+function difficulty() {
+  // kiihtyy koko ajan
+  const t = state.t;
+  return {
+    rate: 0.9 + t * 0.03 + t * t * 0.00012,     // putoavia / s
+    speed: 1 + t / 80,                          // nopeuskerroin
+    snowCreep: 0.0012 + t * 0.000012,           // pohjakasvu (osuus H) / s
+  };
+}
+
+function spawn() {
+  const r = Math.random();
+  const t = state.t;
+  // alussa enemmän hiutaleita, myöhemmin hieman enemmän tonttuja ja lahjoja
+  const pGift = Math.min(0.16, 0.09 + t * 0.0006);
+  const pElf = Math.min(0.26, 0.17 + t * 0.0008);
+  const type = r < pGift ? 2 : r < pGift + pElf ? 1 : 0;
+  const size = sizeOf(type);
+  const d = difficulty();
+  state.items.push({
+    type, size,
+    x: size + Math.random() * (W - size * 2),
+    y: -size * 1.4,
+    vy: H * TYPES[type].speed * d.speed * (0.8 + Math.random() * 0.45),
+    sway: (Math.random() * 0.6 + 0.3) * size,
+    swayF: Math.random() * 1.5 + 0.8, ph: Math.random() * 6.28,
+    rot: (Math.random() - 0.5) * 0.4, vr: (Math.random() - 0.5) * (type === 0 ? 2 : 0.8),
+    bx: 0,
+  });
+}
+
+function startGame() {
+  Object.assign(state, {
+    running: true, paused: false, items: [], buried: [], fx: [],
+    score: 0, buriedPts: 0, snow: 0.02, t: 0, spawnAcc: 0.7, caught: [0, 0, 0], last: performance.now(),
+  });
+  show(null);
+  document.getElementById("hud").classList.remove("hidden");
+  updateHud();
+  requestAnimationFrame(loop);
+}
+
+function endGame(reason) {
+  state.running = false;
+  document.getElementById("hud").classList.add("hidden");
+  const nick = getNick();
+  const entry = { nick, score: state.score, time: Math.round(state.t), date: Date.now() };
+  const list = saveScore(entry);
+  document.getElementById("reason").textContent = reason;
+  document.getElementById("finalScore").textContent = state.score + " p";
+  document.getElementById("stFlake").textContent = state.caught[0];
+  document.getElementById("stElf").textContent = state.caught[1];
+  document.getElementById("stGift").textContent = state.caught[2];
+  document.getElementById("stTime").textContent = Math.round(state.t) + " s";
+  document.getElementById("overList").innerHTML = renderList(list, entry);
+  drawFrame();
+  show("over");
+}
+
+// ---------- silmukka ----------
+function loop(now) {
+  if (!state.running || state.paused) return;
+  let dt = (now - state.last) / 1000;
+  state.last = now;
+  if (dt > 0.05) dt = 0.05;
+  update(dt);
+  drawFrame();
+  if (state.running) requestAnimationFrame(loop);
+}
+
+function update(dt) {
+  state.t += dt;
+  const d = difficulty();
+  state.spawnAcc += dt * d.rate;
+  while (state.spawnAcc >= 1) { state.spawnAcc -= 1; spawn(); }
+
+  state.snow += d.snowCreep * dt;
+
+  for (let i = state.items.length - 1; i >= 0; i--) {
+    const it = state.items[i];
+    it.ph += it.swayF * dt;
+    it.y += it.vy * dt;
+    it.rot += it.vr * dt;
+    const x = it.x + Math.sin(it.ph) * it.sway;
+    it.bx = Math.max(it.size, Math.min(W - it.size, x));
+    const ground = snowTopY(it.bx);
+    const bottom = it.y + it.size * (it.type === 0 ? 0.3 : 0.6);
+    if (bottom >= ground) {
+      state.items.splice(i, 1);
+      if (it.type === 0) {
+        state.snow += 0.0032;
+        state.fx.push({ kind: "puff", x: it.bx, y: ground, t: 0 });
+      } else {
+        state.buriedPts += TYPES[it.type].pts;
+        state.buried.push({ type: it.type, x: it.bx, y: ground + it.size * 0.15, size: it.size, rot: it.rot });
+        state.fx.push({ kind: "txt", x: it.bx, y: ground - it.size, t: 0, text: "−" + TYPES[it.type].pts, color: "#ff8c1a" });
+        navigator.vibrate && navigator.vibrate(40);
+      }
+    }
+  }
+  for (let i = state.fx.length - 1; i >= 0; i--) {
+    state.fx[i].t += dt;
+    if (state.fx[i].t > 0.9) state.fx.splice(i, 1);
+  }
+  updateHud();
+  if (state.buriedPts >= BURY_LIMIT) endGame("Lumeen hautautui tonttuja ja lahjoja " + state.buriedPts + " pisteen edestä.");
+  else if (state.snow >= SNOW_LIMIT) endGame("Lumi peitti puolet näytöstä.");
+}
+
+function drawFrame() {
+  const g = ctx;
+  const sky = g.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, "#071026"); sky.addColorStop(1, "#1d3767");
+  g.fillStyle = sky; g.fillRect(0, 0, W, H);
+  const tt = performance.now() / 1000;
+  g.fillStyle = "#ffffff";
+  for (const s of stars) { g.globalAlpha = 0.35 + 0.35 * Math.sin(tt * 1.5 + s.p); g.beginPath(); g.arc(s.x, s.y, s.r, 0, 7); g.fill(); }
+  g.globalAlpha = 1;
+
+  // puolivälin raja
+  g.strokeStyle = "#ff8c1a88"; g.setLineDash([8, 8]); g.lineWidth = 2;
+  g.beginPath(); g.moveTo(0, H * (1 - SNOW_LIMIT)); g.lineTo(W, H * (1 - SNOW_LIMIT)); g.stroke();
+  g.setLineDash([]);
+
+  // hautautuneet (piirretään ennen lunta, jotta lumi peittää ne)
+  for (const b of state.buried) DRAW[b.type](g, b.x, b.y, b.size, b.rot);
+
+  // lumipeite
+  g.fillStyle = "#eef5ff";
+  g.beginPath(); g.moveTo(0, H);
+  for (let x = 0; x <= W + 8; x += 8) g.lineTo(x, snowTopY(x));
+  g.lineTo(W, H); g.closePath(); g.fill();
+  g.fillStyle = "#cfe0f5";
+  g.fillRect(0, Math.min(H, snowTopY(0) + 30), W, H);
+
+  // putoavat
+  for (const it of state.items) DRAW[it.type](g, it.bx || it.x, it.y, it.size, it.rot);
+
+  // efektit
+  for (const f of state.fx) {
+    const a = 1 - f.t / 0.9;
+    g.globalAlpha = Math.max(0, a);
+    if (f.kind === "txt") {
+      g.fillStyle = f.color; g.font = "bold 24px system-ui, sans-serif"; g.textAlign = "center";
+      g.strokeStyle = "#000a"; g.lineWidth = 4;
+      g.strokeText(f.text, f.x, f.y - f.t * 50); g.fillText(f.text, f.x, f.y - f.t * 50);
+    } else if (f.kind === "pop") {
+      g.strokeStyle = "#56b4e9"; g.lineWidth = 3;
+      g.beginPath(); g.arc(f.x, f.y, f.r + f.t * 60, 0, 7); g.stroke();
+    } else if (f.kind === "puff") {
+      g.fillStyle = "#ffffff";
+      for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(f.x + (k - 1.5) * 7 * (1 + f.t * 3), f.y - f.t * 15, 3, 0, 7); g.fill(); }
+    }
+    g.globalAlpha = 1;
+  }
+}
+
+function updateHud() {
+  document.getElementById("score").textContent = state.score;
+  const bp = Math.min(1, state.buriedPts / BURY_LIMIT);
+  const sp = Math.min(1, state.snow / SNOW_LIMIT);
+  document.getElementById("buriedTxt").textContent = state.buriedPts + " / " + BURY_LIMIT;
+  document.getElementById("snowTxt").textContent = Math.round(sp * 100) + " %";
+  const bb = document.getElementById("buriedBar"), sb = document.getElementById("snowBar");
+  bb.firstElementChild.style.width = (bp * 100) + "%";
+  sb.firstElementChild.style.width = (sp * 100) + "%";
+  bb.classList.toggle("danger", bp >= 0.7);
+  sb.classList.toggle("danger", sp >= 0.7);
+}
+
+// ---------- tökkäys ----------
+cv.addEventListener("pointerdown", e => {
+  if (!state.running || state.paused) return;
+  e.preventDefault();
+  const px = e.clientX, py = e.clientY;
+  let best = -1, bestD = Infinity;
+  for (let i = 0; i < state.items.length; i++) {
+    const it = state.items[i];
+    const dx = (it.bx || it.x) - px, dy = it.y - py;
+    const d = Math.hypot(dx, dy);
+    const reach = it.size * 1.05 + 14;   // anteeksiantava osuma-alue sormelle
+    // arvokkaammat etusijalle, jos useampi osuu
+    const score = d / reach - it.type * 0.15;
+    if (d <= reach && score < bestD) { bestD = score; best = i; }
+  }
+  if (best < 0) return;
+  const it = state.items.splice(best, 1)[0];
+  const pts = TYPES[it.type].pts;
+  state.score += pts;
+  state.caught[it.type]++;
+  const x = it.bx || it.x;
+  state.fx.push({ kind: "pop", x, y: it.y, r: it.size * 0.6, t: 0 });
+  state.fx.push({ kind: "txt", x, y: it.y - it.size, t: 0, text: "+" + pts, color: it.type === 0 ? "#ffffff" : "#f0e442" });
+  updateHud();
+}, { passive: false });
+
+// ---------- tauko ----------
+function pause() {
+  if (!state.running || state.paused) return;
+  state.paused = true; show("paused");
+}
+function resume() {
+  if (!state.running) return;
+  state.paused = false; show(null); state.last = performance.now(); requestAnimationFrame(loop);
+}
+document.getElementById("pauseBtn").addEventListener("click", pause);
+document.getElementById("resumeBtn").addEventListener("click", resume);
+document.getElementById("quitBtn").addEventListener("click", () => { state.paused = false; endGame("Lopetit pelin."); });
+document.addEventListener("visibilitychange", () => { if (document.hidden) pause(); });
+
+// ---------- näkymät ja tulokset ----------
+function show(id) {
+  for (const s of ["start", "paused", "over", "tops"]) document.getElementById(s).classList.toggle("hidden", s !== id);
+}
+function getNick() { return (localStorage.getItem(NICK_KEY) || "").trim(); }
+function loadScores() { try { return JSON.parse(localStorage.getItem(SCORE_KEY)) || []; } catch { return []; } }
+function saveScore(entry) {
+  const list = loadScores(); list.push(entry);
+  list.sort((a, b) => b.score - a.score || a.date - b.date);
+  const top = list.slice(0, 10);
+  localStorage.setItem(SCORE_KEY, JSON.stringify(top));
+  return top;
+}
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function renderList(list, mine) {
+  if (!list.length) return "<p style='text-align:center'>Ei vielä tuloksia.</p>";
+  let h = "<table>";
+  list.forEach((e, i) => {
+    const me = mine && e.date === mine.date && e.score === mine.score;
+    h += `<tr class="${me ? "me" : ""}"><td>${i + 1}.</td><td>${esc(e.nick)}</td><td class="n">${e.score} p</td><td class="n">${e.time} s</td></tr>`;
+  });
+  return h + "</table>" + (mine && !list.some(e => e.date === mine.date) ? `<p style="text-align:center">Tuloksesi ${mine.score} p ei mahtunut kymmenen parhaan joukkoon.</p>` : "");
+}
+
+const nickIn = document.getElementById("nick");
+nickIn.value = getNick();
+document.getElementById("playBtn").addEventListener("click", () => {
+  const n = nickIn.value.trim();
+  if (!n) { document.getElementById("nickErr").textContent = "Kirjoita nimimerkki ennen aloitusta."; nickIn.focus(); return; }
+  document.getElementById("nickErr").textContent = "";
+  localStorage.setItem(NICK_KEY, n);
+  nickIn.blur();
+  startGame();
+});
+nickIn.addEventListener("keydown", e => { if (e.key === "Enter") document.getElementById("playBtn").click(); });
+document.getElementById("topBtn").addEventListener("click", () => { document.getElementById("topList").innerHTML = renderList(loadScores(), null); show("tops"); });
+document.getElementById("topBack").addEventListener("click", () => show("start"));
+document.getElementById("againBtn").addEventListener("click", startGame);
+document.getElementById("menuBtn").addEventListener("click", () => { nickIn.value = getNick(); show("start"); });
+
+// taustan leijailu valikoissa
+function idle() {
+  if (!state.running) drawFrame();
+  requestAnimationFrame(idle);
+}
+
+resize();
+drawLegend();
+idle();
+})();
+</script>
+</body>
+</html>
