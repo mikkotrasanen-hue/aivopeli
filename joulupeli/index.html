@@ -73,8 +73,9 @@
       <div><canvas id="lg0" width="108" height="108"></canvas>Hiutale<br><b>1</b></div>
       <div><canvas id="lg1" width="108" height="108"></canvas>Tonttu<br><b>5</b></div>
       <div><canvas id="lg2" width="108" height="108"></canvas>Lahja<br><b>10</b></div>
+      <div><canvas id="lg3" width="108" height="108"></canvas>Poro<br><b>50</b></div>
     </div>
-    <p>Varo yllättäviä lumimyrskyjä!</p>
+    <p>Hiutaleet leijuvat tonttujen ja lahjojen edessä, joten siivoa ne ensin pois tieltä. Varo yllättäviä lumimyrskyjä, ja nappaa ohi loikkiva poro, jos ehdit!</p>
     <p>Maahan päässeet hiutaleet kasvattavat lumipeitettä. Maahan päässeet tontut ja lahjat hautautuvat.</p>
     <p><b>Peli päättyy</b>, kun lumeen on hautautunut tonttuja ja lahjoja 50 pisteen edestä tai lumi peittää puolet näytöstä.</p>
     <label for="nick">Nimimerkki</label>
@@ -102,6 +103,7 @@
       <div><b id="stFlake">0</b>hiutaletta</div>
       <div><b id="stElf">0</b>tonttua</div>
       <div><b id="stGift">0</b>lahjaa</div>
+      <div><b id="stDeer">0</b>poroa</div>
       <div><b id="stTime">0 s</b>aika</div>
     </div>
     <div id="overList"></div>
@@ -131,6 +133,7 @@ const TYPES = [
   { pts: 1,  size: 0.050, speed: 0.10, name: "hiutale" },
   { pts: 5,  size: 0.070, speed: 0.13, name: "tonttu" },
   { pts: 10, size: 0.062, speed: 0.16, name: "lahja" },
+  { pts: 50, size: 0.085, speed: 0, name: "poro" },
 ];
 
 const cv = document.getElementById("c");
@@ -211,13 +214,51 @@ function drawGift(g, x, y, r, rot) {
   g.beginPath(); g.ellipse(s * 0.35, -s * 1.12, s * 0.35, s * 0.2, 0.5, 0, 7); g.fill();
   g.restore();
 }
-const DRAW = [drawFlake, drawElf, drawGift];
+function drawDeer(g, x, y, r, rot, dir = 1, leg = 0) {
+  g.save(); g.translate(x, y); g.scale(dir, 1); g.rotate(rot);
+  const brown = "#8a5a33", dark = "#5c3a1e";
+  g.lineCap = "round";
+  // jalat
+  g.strokeStyle = dark; g.lineWidth = r * 0.14;
+  const sw = Math.sin(leg) * 0.35;
+  for (const [lx, ph] of [[-0.55, 1], [-0.35, -1], [0.4, -1], [0.6, 1]]) {
+    g.beginPath(); g.moveTo(r * lx, r * 0.15);
+    g.lineTo(r * (lx + sw * ph * 0.6), r * 0.75); g.stroke();
+  }
+  // vartalo
+  g.fillStyle = brown;
+  g.beginPath(); g.ellipse(0, 0, r * 0.8, r * 0.36, 0, 0, 7); g.fill();
+  g.fillStyle = "#f3e6d6";
+  g.beginPath(); g.ellipse(-r * 0.78, -r * 0.08, r * 0.14, r * 0.12, 0, 0, 7); g.fill();
+  // kaula ja pää
+  g.fillStyle = brown;
+  g.beginPath(); g.moveTo(r * 0.45, -r * 0.15); g.lineTo(r * 0.8, -r * 0.7); g.lineTo(r * 1.0, -r * 0.55); g.lineTo(r * 0.75, r * 0.05); g.closePath(); g.fill();
+  g.beginPath(); g.ellipse(r * 1.0, -r * 0.68, r * 0.3, r * 0.18, 0.3, 0, 7); g.fill();
+  // sarvet
+  g.strokeStyle = "#e8d3a8"; g.lineWidth = r * 0.08;
+  g.beginPath();
+  g.moveTo(r * 0.9, -r * 0.82); g.lineTo(r * 0.75, -r * 1.3); g.lineTo(r * 0.55, -r * 1.45);
+  g.moveTo(r * 0.8, -r * 1.12); g.lineTo(r * 0.98, -r * 1.3);
+  g.moveTo(r * 0.75, -r * 1.3); g.lineTo(r * 0.8, -r * 1.55);
+  g.moveTo(r * 0.98, -r * 0.82); g.lineTo(r * 1.05, -r * 1.25); g.lineTo(r * 1.2, -r * 1.38);
+  g.stroke();
+  // silmä ja punainen nenä
+  g.fillStyle = "#222"; g.beginPath(); g.arc(r * 1.02, -r * 0.74, r * 0.05, 0, 7); g.fill();
+  g.fillStyle = "#e0303a"; g.beginPath(); g.arc(r * 1.28, -r * 0.6, r * 0.1, 0, 7); g.fill();
+  // valjaat ja kulkunen
+  g.strokeStyle = "#d7263d"; g.lineWidth = r * 0.1;
+  g.beginPath(); g.moveTo(r * 0.5, -r * 0.3); g.lineTo(r * 0.7, r * 0.1); g.stroke();
+  g.fillStyle = "#f0e442"; g.beginPath(); g.arc(r * 0.62, r * 0.12, r * 0.1, 0, 7); g.fill();
+  g.restore();
+}
+const DRAW = [drawFlake, drawElf, drawGift, drawDeer];
 
 function drawLegend() {
-  for (let t = 0; t < 3; t++) {
+  for (let t = 0; t < 4; t++) {
     const c = document.getElementById("lg" + t), g = c.getContext("2d");
     g.clearRect(0, 0, c.width, c.height);
-    DRAW[t](g, 54, t === 1 ? 62 : 58, 38, 0);
+    if (t === 3) drawDeer(g, 44, 66, 34, 0, 1, 0.6);
+    else DRAW[t](g, 54, t === 1 ? 62 : 58, 38, 0);
   }
 }
 
@@ -245,7 +286,7 @@ const audio = {
   plop(type) {
     if (!this.ctx) return;
     const c = this.ctx, t = c.currentTime;
-    const f0 = [900, 620, 460][type] * (0.92 + Math.random() * 0.16);
+    const f0 = [900, 620, 460, 330][type] * (0.92 + Math.random() * 0.16);
     const o = c.createOscillator(), g = c.createGain();
     o.type = "sine";
     o.frequency.setValueAtTime(f0, t);
@@ -276,6 +317,11 @@ const audio = {
     g.gain.setValueAtTime(vol * 0.12, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
     n.connect(hp); hp.connect(g); g.connect(this.master);
     n.start(t, Math.random()); n.stop(t + 0.08);
+  },
+  jingle() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    for (let k = 0; k < 6; k++) this.bell(t + 0.05 + k * 0.07, 1.6);
   },
   startBells() {
     if (!this.ctx || this.timer) return;
@@ -322,7 +368,7 @@ function nextStormAt(t) { return t + 22 + Math.random() * 25; }
 const state = {
   running: false, paused: false, items: [], buried: [], fx: [],
   score: 0, buriedPts: 0, snow: 0, t: 0, spawnAcc: 0,
-  caught: [0, 0, 0], last: 0,
+  caught: [0, 0, 0, 0], last: 0, deer: null, nextDeer: 0,
   storm: { phase: "none", t: 0, next: 0, wind: 0, streaks: [] },
 };
 
@@ -366,7 +412,8 @@ function spawn() {
 function startGame() {
   Object.assign(state, {
     running: true, paused: false, items: [], buried: [], fx: [],
-    score: 0, buriedPts: 0, snow: 0.02, t: 0, spawnAcc: 0.7, caught: [0, 0, 0], last: performance.now(),
+    score: 0, buriedPts: 0, snow: 0.02, t: 0, spawnAcc: 0.7, caught: [0, 0, 0, 0], last: performance.now(),
+    deer: null, nextDeer: location.hash === "#poro" ? 2 : 12 + Math.random() * 18,
     storm: { phase: "none", t: 0, next: location.hash === "#myrsky" ? 3 : 15 + Math.random() * 15, wind: 0, streaks: [] },
   });
   audio.init(); audio.startBells();
@@ -388,6 +435,7 @@ function endGame(reason) {
   document.getElementById("stFlake").textContent = state.caught[0];
   document.getElementById("stElf").textContent = state.caught[1];
   document.getElementById("stGift").textContent = state.caught[2];
+  document.getElementById("stDeer").textContent = state.caught[3];
   document.getElementById("stTime").textContent = Math.round(state.t) + " s";
   document.getElementById("overList").innerHTML = renderList(list, entry);
   drawFrame();
@@ -409,6 +457,7 @@ function update(dt) {
   state.t += dt;
   const d = difficulty();
   updateStorm(dt);
+  updateDeer(dt);
   const st = state.storm;
   const mult = st.phase === "on" ? 3.2 : 1;
   state.spawnAcc += dt * d.rate * mult;
@@ -447,6 +496,28 @@ function update(dt) {
   updateHud();
   if (state.buriedPts >= BURY_LIMIT) endGame("Lumeen hautautui tonttuja ja lahjoja " + state.buriedPts + " pisteen edestä.");
   else if (state.snow >= SNOW_LIMIT) endGame("Lumi peitti puolet näytöstä.");
+}
+
+function updateDeer(dt) {
+  let dr = state.deer;
+  if (!dr && state.t >= state.nextDeer) {
+    const size = Math.max(30, UNIT * TYPES[3].size);
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    const top = H * 0.2, bottom = Math.max(top + 20, snowTopY(W / 2) - size * 2.2);
+    dr = state.deer = {
+      size, dir, x: dir > 0 ? -size * 2 : W + size * 2,
+      baseY: top + Math.random() * (bottom - top),
+      vx: dir * (W / (2.2 + Math.random() * 0.8)),   // ylittää näytön noin 2–3 sekunnissa
+      ph: 0, hop: size * (1.1 + Math.random() * 0.5), y: 0,
+    };
+  }
+  if (!dr) return;
+  dr.x += dr.vx * dt;
+  dr.ph += dt * 5.5;
+  dr.y = dr.baseY - Math.abs(Math.sin(dr.ph)) * dr.hop;
+  if ((dr.dir > 0 && dr.x > W + dr.size * 2) || (dr.dir < 0 && dr.x < -dr.size * 2)) {
+    state.deer = null; state.nextDeer = state.t + 18 + Math.random() * 25;
+  }
 }
 
 function updateStorm(dt) {
@@ -500,7 +571,12 @@ function drawFrame() {
   g.fillStyle = "#cfe0f5";
   g.fillRect(0, Math.min(H, snowTopY(0) + 30), W, H);
 
-  // myrskyn viivat
+  // takana: tontut, lahjat ja poro
+  for (const it of state.items) if (it.type !== 0) DRAW[it.type](g, it.bx || it.x, it.y, it.size, it.rot);
+  const dr = state.deer;
+  if (dr) drawDeer(g, dr.x, dr.y, dr.size, Math.cos(dr.ph) * 0.12 * dr.dir, dr.dir, dr.ph * 2);
+  // edessä: hiutaleet ja myrsky
+  for (const it of state.items) if (it.type === 0) drawFlake(g, it.bx || it.x, it.y, it.size, it.rot);
   const st = state.storm;
   if (st.streaks.length) {
     g.strokeStyle = "#ffffffcc"; g.lineWidth = 3; g.lineCap = "round";
@@ -509,9 +585,6 @@ function drawFrame() {
     for (const s of st.streaks) { g.moveTo(s.x, s.y); g.lineTo(s.x - Math.cos(ang) * s.l, s.y - Math.sin(ang) * s.l); }
     g.stroke();
   }
-
-  // putoavat
-  for (const it of state.items) DRAW[it.type](g, it.bx || it.x, it.y, it.size, it.rot);
 
   // efektit
   for (const f of state.fx) {
@@ -564,18 +637,32 @@ cv.addEventListener("pointerdown", e => {
   if (!state.running || state.paused) return;
   e.preventDefault();
   const px = e.clientX, py = e.clientY;
-  let best = -1, bestD = Infinity;
+  // Hiutaleet ovat edessä: jos sormi osuu hiutaleeseen, se napataan eikä takana olevaa.
+  let best = -1, bestD = Infinity, front = false;
   for (let i = 0; i < state.items.length; i++) {
     const it = state.items[i];
     const dx = (it.bx || it.x) - px, dy = it.y - py;
     const d = Math.hypot(dx, dy);
-    const reach = it.size * 1.05 + 14;   // anteeksiantava osuma-alue sormelle
-    // arvokkaammat etusijalle, jos useampi osuu
+    const isFront = it.type === 0;
+    const reach = it.size * (isFront ? 0.9 : 1.05) + (isFront ? 8 : 14);   // anteeksiantava osuma-alue sormelle
+    if (d > reach) continue;
     const score = d / reach - it.type * 0.15;
-    if (d <= reach && score < bestD) { bestD = score; best = i; }
+    if ((isFront && !front) || (isFront === front && score < bestD)) { bestD = score; best = i; front = isFront; }
   }
-  if (best < 0) return;
-  const it = state.items.splice(best, 1)[0];
+  let it;
+  const dr = state.deer;
+  if (!front && dr) {
+    const dx = (px - dr.x) * dr.dir, dy = py - dr.y;
+    if (dx > -dr.size * 1.1 && dx < dr.size * 1.5 && dy > -dr.size * 1.6 && dy < dr.size * 1.0) {
+      it = { type: 3, x: dr.x, bx: dr.x, y: dr.y, size: dr.size };
+      state.deer = null; state.nextDeer = state.t + 18 + Math.random() * 25;
+      navigator.vibrate && navigator.vibrate(30);
+    }
+  }
+  if (!it) {
+    if (best < 0) return;
+    it = state.items.splice(best, 1)[0];
+  }
   const pts = TYPES[it.type].pts;
   state.score += pts;
   audio.plop(it.type);
@@ -583,6 +670,7 @@ cv.addEventListener("pointerdown", e => {
   const x = it.bx || it.x;
   state.fx.push({ kind: "pop", x, y: it.y, r: it.size * 0.6, t: 0 });
   state.fx.push({ kind: "txt", x, y: it.y - it.size, t: 0, text: "+" + pts, color: it.type === 0 ? "#ffffff" : "#f0e442" });
+  if (it.type === 3) audio.jingle();
   updateHud();
 }, { passive: false });
 
