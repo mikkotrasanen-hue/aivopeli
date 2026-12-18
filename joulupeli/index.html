@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1730">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Joulumyräkkä</title>
-<meta name="claude:search" content="Jouluinen mobiilipeli, jossa tökitään sormella taivaalta putoavia lumihiutaleita, tonttuja ja lahjoja ennen kuin ne ehtivät maahan. Lumisade kiihtyy ja lumipeite kasvaa, kunnes peli päättyy. Tummansininen yötaivas, valkoinen lumi ja tuloslista. Tap-peli, joulupeli.">
+<meta name="claude:search" content="Jouluinen mobiilipeli, jossa tökitään sormella taivaalta putoavia lumihiutaleita, tonttuja ja lahjoja ennen kuin ne ehtivät maahan. Välillä yllättää lumimyrsky, taustalla kilisevät kulkuset. Lumisade kiihtyy ja lumipeite kasvaa, kunnes peli päättyy. Tummansininen yötaivas, valkoinen lumi ja tuloslista. Tap-peli, joulupeli.">
 
 <style>
   :root { --ok:#56b4e9; --bad:#ff8c1a; --warn:#f0e442; --fg:#f4f7ff; --bg:#0b1730; }
@@ -24,7 +24,7 @@
   .bar { height:8px; background:#ffffff26; border-radius:4px; overflow:hidden; margin-top:2px; }
   .bar > i { display:block; height:100%; width:0; background:var(--ok); transition: width .2s; }
   .bar.danger > i { background:var(--bad); }
-  #pauseBtn { pointer-events:auto; background:#ffffff22; border:0; color:var(--fg); font-size:20px;
+  .hudBtn { pointer-events:auto; background:#ffffff22; border:0; color:var(--fg); font-size:20px;
     width:40px; height:40px; border-radius:10px; }
   .screen { position:fixed; inset:0; display:flex; align-items:center; justify-content:center;
     padding:20px; background:#0b1730d9; z-index:5; overflow:auto; touch-action:pan-y; }
@@ -62,7 +62,7 @@
     <div class="meter">Hautautunut <span id="buriedTxt">0 / 50</span><div class="bar" id="buriedBar"><i></i></div></div>
     <div class="meter">Lumipeite <span id="snowTxt">0 %</span><div class="bar" id="snowBar"><i></i></div></div>
   </div>
-  <button id="pauseBtn" aria-label="Tauko">⏸</button>
+  <div style="display:flex;gap:6px"><button id="muteBtn" class="hudBtn" aria-label="Äänet">🔊</button><button id="pauseBtn" class="hudBtn" aria-label="Tauko">⏸</button></div>
 </div>
 
 <div class="screen" id="start">
@@ -74,6 +74,7 @@
       <div><canvas id="lg1" width="108" height="108"></canvas>Tonttu<br><b>5</b></div>
       <div><canvas id="lg2" width="108" height="108"></canvas>Lahja<br><b>10</b></div>
     </div>
+    <p>Varo yllättäviä lumimyrskyjä!</p>
     <p>Maahan päässeet hiutaleet kasvattavat lumipeitettä. Maahan päässeet tontut ja lahjat hautautuvat.</p>
     <p><b>Peli päättyy</b>, kun lumeen on hautautunut tonttuja ja lahjoja 50 pisteen edestä tai lumi peittää puolet näytöstä.</p>
     <label for="nick">Nimimerkki</label>
@@ -220,11 +221,109 @@ function drawLegend() {
   }
 }
 
+// ---------- äänet ----------
+const SOUND_KEY = "joulumyrakka.sound";
+const audio = {
+  ctx: null, master: null, noise: null, on: localStorage.getItem(SOUND_KEY) !== "off",
+  timer: 0, nextBeat: 0, step: 0, wind: null,
+  init() {
+    if (this.ctx) { if (this.ctx.state === "suspended") this.ctx.resume(); return; }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    this.ctx = new AC();
+    this.master = this.ctx.createGain();
+    this.master.gain.value = this.on ? 1 : 0;
+    this.master.connect(this.ctx.destination);
+    const len = this.ctx.sampleRate * 2, buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    this.noise = buf;
+  },
+  setOn(v) {
+    this.on = v; localStorage.setItem(SOUND_KEY, v ? "on" : "off");
+    if (this.master) this.master.gain.setTargetAtTime(v ? 1 : 0, this.ctx.currentTime, 0.02);
+  },
+  plop(type) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime;
+    const f0 = [900, 620, 460][type] * (0.92 + Math.random() * 0.16);
+    const o = c.createOscillator(), g = c.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(f0 * 0.28, t + 0.13);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.55, t + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    o.connect(g); g.connect(this.master);
+    o.start(t); o.stop(t + 0.18);
+  },
+  bell(t, vol) {
+    const c = this.ctx;
+    // kulkunen: muutama korkea, epäharmoninen osasävel ja lyhyt helähdys
+    for (let k = 0; k < 3; k++) {
+      const f = 2300 + Math.random() * 1500;
+      for (const [m, a] of [[1, 1], [2.76, 0.5], [5.4, 0.25]]) {
+        const o = c.createOscillator(), g = c.createGain();
+        o.type = "sine"; o.frequency.value = f * m;
+        const st = t + k * 0.012;
+        g.gain.setValueAtTime(0.0001, st);
+        g.gain.exponentialRampToValueAtTime(vol * a * 0.05, st + 0.004);
+        g.gain.exponentialRampToValueAtTime(0.0001, st + 0.22);
+        o.connect(g); g.connect(this.master); o.start(st); o.stop(st + 0.25);
+      }
+    }
+    const n = c.createBufferSource(), hp = c.createBiquadFilter(), g = c.createGain();
+    n.buffer = this.noise; hp.type = "highpass"; hp.frequency.value = 6000;
+    g.gain.setValueAtTime(vol * 0.12, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.07);
+    n.connect(hp); hp.connect(g); g.connect(this.master);
+    n.start(t, Math.random()); n.stop(t + 0.08);
+  },
+  startBells() {
+    if (!this.ctx || this.timer) return;
+    const PAT = [1, 0, .6, .6, 1, 0, .6, .6, 1, 0, .6, 0, 1, .5, .6, .6];
+    const STEP = 0.2;
+    this.nextBeat = this.ctx.currentTime + 0.1;
+    this.timer = setInterval(() => {
+      while (this.nextBeat < this.ctx.currentTime + 0.3) {
+        const v = PAT[this.step % PAT.length];
+        if (v) this.bell(this.nextBeat, v * (this.step % 4 === 0 ? 1 : 0.7));
+        this.nextBeat += STEP; this.step++;
+      }
+    }, 80);
+  },
+  stopBells() { clearInterval(this.timer); this.timer = 0; this.windOff(); },
+  windOn() {
+    if (!this.ctx || this.wind) return;
+    const c = this.ctx, n = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain(), lfo = c.createOscillator(), lg = c.createGain();
+    n.buffer = this.noise; n.loop = true;
+    bp.type = "bandpass"; bp.frequency.value = 500; bp.Q.value = 0.8;
+    lfo.frequency.value = 0.35; lg.gain.value = 300; lfo.connect(lg); lg.connect(bp.frequency);
+    g.gain.setValueAtTime(0.0001, c.currentTime); g.gain.exponentialRampToValueAtTime(0.35, c.currentTime + 1);
+    n.connect(bp); bp.connect(g); g.connect(this.master); n.start(); lfo.start();
+    this.wind = { n, g, lfo };
+  },
+  windOff() {
+    if (!this.wind) return;
+    const { n, g, lfo } = this.wind, t = this.ctx.currentTime;
+    g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(Math.max(0.0001, g.gain.value), t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
+    n.stop(t + 1.3); lfo.stop(t + 1.3); this.wind = null;
+  },
+};
+const muteBtn = document.getElementById("muteBtn");
+function syncMute() { muteBtn.textContent = audio.on ? "🔊" : "🔇"; }
+syncMute();
+muteBtn.addEventListener("click", () => { audio.init(); audio.setOn(!audio.on); syncMute(); });
+
+// ---------- lumimyrsky ----------
+const STORM_WARN = 2, STORM_LEN = 7;
+function nextStormAt(t) { return t + 22 + Math.random() * 25; }
+
 // ---------- pelin tila ----------
 const state = {
   running: false, paused: false, items: [], buried: [], fx: [],
   score: 0, buriedPts: 0, snow: 0, t: 0, spawnAcc: 0,
   caught: [0, 0, 0], last: 0,
+  storm: { phase: "none", t: 0, next: 0, wind: 0, streaks: [] },
 };
 
 function sizeOf(type) { return Math.max(type === 0 ? 20 : 24, UNIT * TYPES[type].size); }
@@ -268,7 +367,9 @@ function startGame() {
   Object.assign(state, {
     running: true, paused: false, items: [], buried: [], fx: [],
     score: 0, buriedPts: 0, snow: 0.02, t: 0, spawnAcc: 0.7, caught: [0, 0, 0], last: performance.now(),
+    storm: { phase: "none", t: 0, next: location.hash === "#myrsky" ? 3 : 15 + Math.random() * 15, wind: 0, streaks: [] },
   });
+  audio.init(); audio.startBells();
   show(null);
   document.getElementById("hud").classList.remove("hidden");
   updateHud();
@@ -277,6 +378,7 @@ function startGame() {
 
 function endGame(reason) {
   state.running = false;
+  audio.stopBells();
   document.getElementById("hud").classList.add("hidden");
   const nick = getNick();
   const entry = { nick, score: state.score, time: Math.round(state.t), date: Date.now() };
@@ -306,7 +408,10 @@ function loop(now) {
 function update(dt) {
   state.t += dt;
   const d = difficulty();
-  state.spawnAcc += dt * d.rate;
+  updateStorm(dt);
+  const st = state.storm;
+  const mult = st.phase === "on" ? 3.2 : 1;
+  state.spawnAcc += dt * d.rate * mult;
   while (state.spawnAcc >= 1) { state.spawnAcc -= 1; spawn(); }
 
   state.snow += d.snowCreep * dt;
@@ -314,7 +419,9 @@ function update(dt) {
   for (let i = state.items.length - 1; i >= 0; i--) {
     const it = state.items[i];
     it.ph += it.swayF * dt;
-    it.y += it.vy * dt;
+    it.y += it.vy * dt * (st.phase === "on" ? 1.25 : 1);
+    it.x += st.wind * dt * (it.type === 0 ? 1 : 0.5);
+    if (it.x < it.size) { it.x = it.size; } else if (it.x > W - it.size) { it.x = W - it.size; }
     it.rot += it.vr * dt;
     const x = it.x + Math.sin(it.ph) * it.sway;
     it.bx = Math.max(it.size, Math.min(W - it.size, x));
@@ -340,6 +447,31 @@ function update(dt) {
   updateHud();
   if (state.buriedPts >= BURY_LIMIT) endGame("Lumeen hautautui tonttuja ja lahjoja " + state.buriedPts + " pisteen edestä.");
   else if (state.snow >= SNOW_LIMIT) endGame("Lumi peitti puolet näytöstä.");
+}
+
+function updateStorm(dt) {
+  const st = state.storm;
+  st.t += dt;
+  if (st.phase === "none" && state.t >= st.next) {
+    st.phase = "warn"; st.t = 0; st.dir = Math.random() < 0.5 ? -1 : 1;
+    navigator.vibrate && navigator.vibrate([60, 60, 60]);
+  } else if (st.phase === "warn" && st.t >= STORM_WARN) {
+    st.phase = "on"; st.t = 0; audio.windOn();
+  } else if (st.phase === "on" && st.t >= STORM_LEN) {
+    st.phase = "none"; st.t = 0; st.next = nextStormAt(state.t); audio.windOff();
+  }
+  // tuuli nousee ja laskee pehmeästi
+  const target = st.phase === "on" ? st.dir * W * 0.22 * Math.min(1, st.t / 1.2, (STORM_LEN - st.t) / 1.2) : 0;
+  st.wind += (target - st.wind) * Math.min(1, dt * 3);
+  // taustan viivat
+  const want = st.phase === "on" ? 120 : 0;
+  while (st.streaks.length < want) st.streaks.push({ x: Math.random() * W, y: Math.random() * H, l: 4 + Math.random() * 9, v: 0.6 + Math.random() * 0.8 });
+  if (st.streaks.length > want) st.streaks.length = Math.max(want, st.streaks.length - 4);
+  for (const s of st.streaks) {
+    s.x += (st.wind * 2.2 * s.v) * dt; s.y += H * 0.45 * s.v * dt;
+    if (s.y > H) { s.y = -10; s.x = Math.random() * W; }
+    if (s.x > W + 20) s.x = -20; else if (s.x < -20) s.x = W + 20;
+  }
 }
 
 function drawFrame() {
@@ -368,6 +500,16 @@ function drawFrame() {
   g.fillStyle = "#cfe0f5";
   g.fillRect(0, Math.min(H, snowTopY(0) + 30), W, H);
 
+  // myrskyn viivat
+  const st = state.storm;
+  if (st.streaks.length) {
+    g.strokeStyle = "#ffffffcc"; g.lineWidth = 3; g.lineCap = "round";
+    const ang = Math.atan2(H * 0.45, st.wind * 2.2 || 0.001);
+    g.beginPath();
+    for (const s of st.streaks) { g.moveTo(s.x, s.y); g.lineTo(s.x - Math.cos(ang) * s.l, s.y - Math.sin(ang) * s.l); }
+    g.stroke();
+  }
+
   // putoavat
   for (const it of state.items) DRAW[it.type](g, it.bx || it.x, it.y, it.size, it.rot);
 
@@ -386,6 +528,20 @@ function drawFrame() {
       g.fillStyle = "#ffffff";
       for (let k = 0; k < 4; k++) { g.beginPath(); g.arc(f.x + (k - 1.5) * 7 * (1 + f.t * 3), f.y - f.t * 15, 3, 0, 7); g.fill(); }
     }
+    g.globalAlpha = 1;
+  }
+
+  // myrskyn utu ja varoitus
+  if (st.phase === "on") {
+    const k = Math.min(1, st.t / 1, (STORM_LEN - st.t) / 1);
+    g.fillStyle = "rgba(220,235,255," + (0.14 * k) + ")"; g.fillRect(0, 0, W, H);
+  }
+  if (st.phase === "warn" || (st.phase === "on" && st.t < 1)) {
+    const blink = st.phase === "warn" ? (Math.sin(st.t * 12) > -0.3 ? 1 : 0.35) : 1 - st.t;
+    g.globalAlpha = blink;
+    g.font = "800 " + Math.round(Math.min(W * 0.09, 46)) + "px system-ui, sans-serif"; g.textAlign = "center";
+    g.lineWidth = 6; g.strokeStyle = "#0b1730";
+    g.strokeText("❄ LUMIMYRSKY! ❄", W / 2, H * 0.3); g.fillStyle = "#f0e442"; g.fillText("❄ LUMIMYRSKY! ❄", W / 2, H * 0.3);
     g.globalAlpha = 1;
   }
 }
@@ -422,6 +578,7 @@ cv.addEventListener("pointerdown", e => {
   const it = state.items.splice(best, 1)[0];
   const pts = TYPES[it.type].pts;
   state.score += pts;
+  audio.plop(it.type);
   state.caught[it.type]++;
   const x = it.bx || it.x;
   state.fx.push({ kind: "pop", x, y: it.y, r: it.size * 0.6, t: 0 });
@@ -433,9 +590,11 @@ cv.addEventListener("pointerdown", e => {
 function pause() {
   if (!state.running || state.paused) return;
   state.paused = true; show("paused");
+  if (audio.ctx) audio.ctx.suspend();
 }
 function resume() {
   if (!state.running) return;
+  if (audio.ctx) audio.ctx.resume();
   state.paused = false; show(null); state.last = performance.now(); requestAnimationFrame(loop);
 }
 document.getElementById("pauseBtn").addEventListener("click", pause);
