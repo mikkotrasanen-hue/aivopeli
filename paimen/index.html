@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <meta name="theme-color" content="#0f2a44">
 <title>Paimenkoira</title>
-<meta name="claude:search" content="Mobiilipaimennuspeli, jossa pelaaja ohjaa sormella bordercollieta ja paimentaa lammaslaumaa siltoja pitkin jokien yli, pois autotieltä ja aitaukseen. Lampaat pakenevat koiraa, hakeutuvat laumaan ja hajoavat jos koira ryntää liian kovaa. Viisi tasoa, pisteet pelastetuista lampaista, lauman koossapysymisestä ja ajasta, top 10 -lista. Lammaspeli, paimenpeli, bordercollie.">
+<meta name="claude:search" content="Mobiilipaimennuspeli, jossa pelaaja ohjaa bordercollieta vetämällä sormella missä tahansa ruudulla ja paimentaa lammaslaumaa siltoja pitkin jokien yli, pois autotieltä ja aitaukseen. Lampaat pakenevat koiraa, hakeutuvat laumaan ja hajoavat jos koira ryntää liian kovaa. Viisi tasoa, pisteet pelastetuista lampaista, lauman koossapysymisestä ja ajasta, top 10 -lista. Lammaspeli, paimenpeli, bordercollie.">
 <style>
   :root { --ok:#56b4e9; --bad:#ff8c1a; --warn:#f0e442; --fg:#fff; --panel:#0f2a44f2; }
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -76,7 +76,7 @@
     <h1>Paimenkoira</h1>
     <p class="note">Ohjaa bordercollieta ja vie lammaslauma turvaan aitaukseen.</p>
     <ul class="rules">
-      <li><b>Vedä sormella</b>: koira juoksee sormen luo. Kun päästät irti, koira pysähtyy ja käy maaten.</li>
+      <li><b>Vedä sormella missä tahansa ruudulla</b>: koira liikkuu samaan suuntaan kuin sormi, kuin hiiri kosketuslevyllä. Sormi ei siis peitä koiraa. Kun päästät irti, koira pysähtyy ja käy maaten.</li>
       <li>Lampaat <b>pakenevat koiraa</b>. Kierrä lauman taakse ja työnnä sitä haluamaasi suuntaan.</li>
       <li><b>Rauhallisesti!</b> Jos koira ryntää kovaa lauman päälle, lampaat säikähtävät ja lauma hajoaa.</li>
       <li>Joet ylitetään <b>siltoja pitkin</b>. Veteen joutunut lammas ajautuu pois.</li>
@@ -310,10 +310,26 @@ function circRect(x, y, rad, R) {
 }
 
 /* ---------- Ohjaus ---------- */
-const ptr = { on: false, sx: 0, sy: 0 };
+// Suhteellinen ohjaus kuin kosketuslevyllä: sormi voi olla missä tahansa, koira liikkuu sormen liikkeen suuntaan.
+const GAIN = 1.6, LEAD = 70;
+const ptr = { on: false, lx: 0, ly: 0, tx: 0, ty: 0 };
 const keys = {};
-cv.addEventListener('pointerdown', e => { initAudio(); ptr.on = true; ptr.sx = e.clientX; ptr.sy = e.clientY; try { cv.setPointerCapture(e.pointerId); } catch {} e.preventDefault(); });
-cv.addEventListener('pointermove', e => { if (ptr.on) { ptr.sx = e.clientX; ptr.sy = e.clientY; } e.preventDefault(); });
+cv.addEventListener('pointerdown', e => {
+  initAudio(); ptr.on = true; ptr.lx = e.clientX; ptr.ly = e.clientY;
+  if (state) { ptr.tx = state.dog.x; ptr.ty = state.dog.y; }
+  try { cv.setPointerCapture(e.pointerId); } catch {} e.preventDefault();
+});
+cv.addEventListener('pointermove', e => {
+  if (ptr.on && state) {
+    const d = state.dog;
+    ptr.tx += (e.clientX - ptr.lx) / S * GAIN; ptr.ty += (e.clientY - ptr.ly) / S * GAIN;
+    // kohde pysyy koiran lähellä, jotta koira reagoi heti suunnanmuutokseen
+    const ox = ptr.tx - d.x, oy = ptr.ty - d.y, od = Math.hypot(ox, oy);
+    if (od > LEAD) { ptr.tx = d.x + ox / od * LEAD; ptr.ty = d.y + oy / od * LEAD; }
+    ptr.tx = clamp(ptr.tx, DR, WW - DR); ptr.ty = clamp(ptr.ty, DR, state.L.H - DR);
+  }
+  ptr.lx = e.clientX; ptr.ly = e.clientY; e.preventDefault();
+});
 const up = () => { ptr.on = false; };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 addEventListener('keydown', e => { keys[e.key] = true; }); addEventListener('keyup', e => { keys[e.key] = false; });
@@ -329,7 +345,7 @@ function update(dt) {
 
   /* koira */
   let tx = dog.x, ty = dog.y, active = false;
-  if (ptr.on) { tx = ptr.sx / S; ty = ptr.sy / S + s.camY; active = true; }
+  if (ptr.on) { tx = ptr.tx; ty = ptr.ty; active = true; }
   const kx = (keys.ArrowRight ? 1 : 0) - (keys.ArrowLeft ? 1 : 0), ky = (keys.ArrowDown ? 1 : 0) - (keys.ArrowUp ? 1 : 0);
   if (kx || ky) { tx = dog.x + kx * 60; ty = dog.y + ky * 60; active = true; }
   dog.active = active;
@@ -516,7 +532,7 @@ function updateHud() {
   let msg = '';
   if (s.panicAvg > 0.25) msg = 'Rauhallisesti! Lauma hajoaa.';
   else if (s.outN > 2 && s.together < 0.6) msg = 'Lauma hajallaan: kokoa se ensin.';
-  else if (s.hint > 0) msg = 'Vedä sormella, koira seuraa.';
+  else if (s.hint > 0) msg = 'Vedä missä tahansa: koira liikkuu sormen suuntaan.';
   b.textContent = msg; b.style.display = msg && s.phase === 'play' ? 'block' : 'none';
 }
 
