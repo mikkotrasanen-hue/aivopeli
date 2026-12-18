@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#0b1730">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Joulumyräkkä</title>
-<meta name="claude:search" content="Jouluinen mobiilipeli, jossa tökitään sormella taivaalta putoavia lumihiutaleita, tonttuja ja lahjoja ennen kuin ne ehtivät maahan. Välillä yllättää lumimyrsky, taustalla kilisevät kulkuset. Lumisade kiihtyy ja lumipeite kasvaa, kunnes peli päättyy. Tummansininen yötaivas, valkoinen lumi ja tuloslista. Tap-peli, joulupeli.">
+<meta name="claude:search" content="Jouluinen mobiilipeli, jossa tökitään sormella taivaalta putoavia lumihiutaleita, tonttuja ja lahjoja ennen kuin ne ehtivät maahan. Välillä yllättää lumimyrsky, jolloin pitää tökätä kahdesti, taustalla kilisevät kulkuset. Lumisade kiihtyy ja lumipeite kasvaa, kunnes peli päättyy. Tummansininen yötaivas, valkoinen lumi ja tuloslista. Tap-peli, joulupeli.">
 
 <style>
   :root { --ok:#56b4e9; --bad:#ff8c1a; --warn:#f0e442; --fg:#f4f7ff; --bg:#0b1730; }
@@ -75,7 +75,9 @@
       <div><canvas id="lg2" width="108" height="108"></canvas>Lahja<br><b>10</b></div>
       <div><canvas id="lg3" width="108" height="108"></canvas>Poro<br><b>50</b></div>
     </div>
-    <p>Hiutaleet leijuvat tonttujen ja lahjojen edessä, joten siivoa ne ensin pois tieltä. Varo yllättäviä lumimyrskyjä, ja nappaa ohi loikkiva poro, jos ehdit!</p>
+    <p>Hiutaleet leijuvat tonttujen ja lahjojen edessä, joten siivoa ne ensin pois tieltä. Varo yllättäviä lumimyrskyjä: myrskyn aikana jokaista pitää tökätä kahdesti kahden sekunnin sisällä. Nappaa myös ohi loikkiva poro, jos ehdit!</p>
+    <p><b>Jättitonttu ja jättilahja</b> (×5): poksauta, niin sisältä lentää viisi tonttua tai lahjaa eri suuntiin. Jos jätti pääsee maahan, lumeen hautautuu kerralla 25 tai 50 pistettä.</p>
+    <p>Mitä enemmän hiutaleita pääsee maahan, sitä nopeammin lumipeite kasvaa.</p>
     <p>Maahan päässeet hiutaleet kasvattavat lumipeitettä. Maahan päässeet tontut ja lahjat hautautuvat.</p>
     <p><b>Peli päättyy</b>, kun lumeen on hautautunut tonttuja ja lahjoja 50 pisteen edestä tai lumi peittää puolet näytöstä.</p>
     <label for="nick">Nimimerkki</label>
@@ -134,6 +136,8 @@ const TYPES = [
   { pts: 5,  size: 0.070, speed: 0.13, name: "tonttu" },
   { pts: 10, size: 0.062, speed: 0.16, name: "lahja" },
   { pts: 50, size: 0.085, speed: 0, name: "poro" },
+  { pts: 25, size: 0.15, speed: 0.075, name: "jättitonttu", inner: 1 },   // pts = hautautuessa
+  { pts: 50, size: 0.14, speed: 0.085, name: "jättilahja", inner: 2 },
 ];
 
 const cv = document.getElementById("c");
@@ -251,7 +255,18 @@ function drawDeer(g, x, y, r, rot, dir = 1, leg = 0) {
   g.fillStyle = "#f0e442"; g.beginPath(); g.arc(r * 0.62, r * 0.12, r * 0.1, 0, 7); g.fill();
   g.restore();
 }
-const DRAW = [drawFlake, drawElf, drawGift, drawDeer];
+function drawGiant(base) {
+  return (g, x, y, r, rot) => {
+    g.save();
+    g.shadowColor = "#f0e442"; g.shadowBlur = r * 0.5;
+    base(g, x, y, r, rot);
+    g.restore();
+    g.font = "800 " + Math.round(r * 0.45) + "px system-ui, sans-serif"; g.textAlign = "center";
+    g.lineWidth = 4; g.strokeStyle = "#0b1730"; g.fillStyle = "#f0e442";
+    g.strokeText("×5", x + r * 0.85, y + r * 0.95); g.fillText("×5", x + r * 0.85, y + r * 0.95);
+  };
+}
+const DRAW = [drawFlake, drawElf, drawGift, drawDeer, drawGiant(drawElf), drawGiant(drawGift)];
 
 function drawLegend() {
   for (let t = 0; t < 4; t++) {
@@ -318,6 +333,13 @@ const audio = {
     n.connect(hp); hp.connect(g); g.connect(this.master);
     n.start(t, Math.random()); n.stop(t + 0.08);
   },
+  tick() {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain();
+    o.type = "triangle"; o.frequency.setValueAtTime(1400, t);
+    g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + 0.06);
+  },
   jingle() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
@@ -361,7 +383,7 @@ syncMute();
 muteBtn.addEventListener("click", () => { audio.init(); audio.setOn(!audio.on); syncMute(); });
 
 // ---------- lumimyrsky ----------
-const STORM_WARN = 2, STORM_LEN = 7;
+const STORM_WARN = 2, STORM_LEN = 7, DOUBLE_TAP = 2;
 function nextStormAt(t) { return t + 22 + Math.random() * 25; }
 
 // ---------- pelin tila ----------
@@ -372,7 +394,7 @@ const state = {
   storm: { phase: "none", t: 0, next: 0, wind: 0, streaks: [] },
 };
 
-function sizeOf(type) { return Math.max(type === 0 ? 20 : 24, UNIT * TYPES[type].size); }
+function sizeOf(type) { return Math.max(type === 0 ? 20 : type >= 4 ? 44 : 24, UNIT * TYPES[type].size); }
 function snowTopY(x) {
   const base = H - state.snow * H;
   return base + Math.sin(x * 0.02 + 1.3) * 4 + Math.sin(x * 0.045) * 3;
@@ -394,7 +416,9 @@ function spawn() {
   // alussa enemmän hiutaleita, myöhemmin hieman enemmän tonttuja ja lahjoja
   const pGift = Math.min(0.16, 0.09 + t * 0.0006);
   const pElf = Math.min(0.26, 0.17 + t * 0.0008);
-  const type = r < pGift ? 2 : r < pGift + pElf ? 1 : 0;
+  let type = r < pGift ? 2 : r < pGift + pElf ? 1 : 0;
+  // jättitonttu tai jättilahja satunnaisin välein, kuten poro
+  if (t >= state.nextGiant) { type = Math.random() < 0.5 ? 4 : 5; state.nextGiant = t + 20 + Math.random() * 25; }
   const size = sizeOf(type);
   const d = difficulty();
   state.items.push({
@@ -412,7 +436,8 @@ function spawn() {
 function startGame() {
   Object.assign(state, {
     running: true, paused: false, items: [], buried: [], fx: [],
-    score: 0, buriedPts: 0, snow: 0.02, t: 0, spawnAcc: 0.7, caught: [0, 0, 0, 0], last: performance.now(),
+    score: 0, buriedPts: 0, snow: 0.02, t: 0, spawnAcc: 0.7, caught: [0, 0, 0, 0], last: performance.now(), landed: 0,
+    nextGiant: location.hash === "#jatti" ? 1 : 15 + Math.random() * 20,
     deer: null, nextDeer: location.hash === "#poro" ? 2 : 12 + Math.random() * 18,
     storm: { phase: "none", t: 0, next: location.hash === "#myrsky" ? 3 : 15 + Math.random() * 15, wind: 0, streaks: [] },
   });
@@ -468,7 +493,15 @@ function update(dt) {
   for (let i = state.items.length - 1; i >= 0; i--) {
     const it = state.items[i];
     it.ph += it.swayF * dt;
-    it.y += it.vy * dt * (st.phase === "on" ? 1.25 : 1);
+    if (it.launch) {
+      // poksahduksesta lentävä: kaari ylös ja sivulle, sitten normaali putoaminen
+      it.vy = Math.min(it.fall, it.vy + H * 1.4 * dt);
+      it.x += it.vx * dt; it.vx *= Math.pow(0.35, dt);
+      if (it.x < it.size || it.x > W - it.size) it.vx = -it.vx;
+      if (it.vy >= it.fall) it.launch = false;
+    }
+    it.y += it.vy * dt * (st.phase === "on" && !it.launch ? 1.25 : 1);
+    if (it.y < it.size) { it.y = it.size; if (it.vy < 0) it.vy = 0; }
     it.x += st.wind * dt * (it.type === 0 ? 1 : 0.5);
     if (it.x < it.size) { it.x = it.size; } else if (it.x > W - it.size) { it.x = W - it.size; }
     it.rot += it.vr * dt;
@@ -479,7 +512,9 @@ function update(dt) {
     if (bottom >= ground) {
       state.items.splice(i, 1);
       if (it.type === 0) {
-        state.snow += 0.0032;
+        // mitä enemmän hiutaleita on päässyt läpi, sitä enemmän kukin kasvattaa lunta
+        state.landed++;
+        state.snow += 0.0025 * (1 + state.landed * 0.015);
         state.fx.push({ kind: "puff", x: it.bx, y: ground, t: 0 });
       } else {
         state.buriedPts += TYPES[it.type].pts;
@@ -586,6 +621,15 @@ function drawFrame() {
     g.stroke();
   }
 
+  // puoliksi tökätyt: keltainen rengas, joka kutistuu 2 sekunnissa
+  const marks = state.items.filter(it => it.hit1 && state.t - it.hit1 <= DOUBLE_TAP).map(it => [it.bx || it.x, it.y, it.size, it.hit1]);
+  if (dr && dr.hit1 && state.t - dr.hit1 <= DOUBLE_TAP) marks.push([dr.x, dr.y - dr.size * 0.3, dr.size * 1.2, dr.hit1]);
+  for (const [mx, my, ms, h] of marks) {
+    const left = 1 - (state.t - h) / DOUBLE_TAP;
+    g.strokeStyle = "#f0e442"; g.lineWidth = 4;
+    g.beginPath(); g.arc(mx, my, ms * 1.05 + 4, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left); g.stroke();
+  }
+
   // efektit
   for (const f of state.fx) {
     const a = 1 - f.t / 0.9;
@@ -615,6 +659,8 @@ function drawFrame() {
     g.font = "800 " + Math.round(Math.min(W * 0.09, 46)) + "px system-ui, sans-serif"; g.textAlign = "center";
     g.lineWidth = 6; g.strokeStyle = "#0b1730";
     g.strokeText("❄ LUMIMYRSKY! ❄", W / 2, H * 0.3); g.fillStyle = "#f0e442"; g.fillText("❄ LUMIMYRSKY! ❄", W / 2, H * 0.3);
+    g.font = "700 " + Math.round(Math.min(W * 0.05, 24)) + "px system-ui, sans-serif";
+    g.strokeText("Tökkää kahdesti!", W / 2, H * 0.3 + 40); g.fillText("Tökkää kahdesti!", W / 2, H * 0.3 + 40);
     g.globalAlpha = 1;
   }
 }
@@ -655,14 +701,20 @@ cv.addEventListener("pointerdown", e => {
     const dx = (px - dr.x) * dr.dir, dy = py - dr.y;
     if (dx > -dr.size * 1.1 && dx < dr.size * 1.5 && dy > -dr.size * 1.6 && dy < dr.size * 1.0) {
       it = { type: 3, x: dr.x, bx: dr.x, y: dr.y, size: dr.size };
-      state.deer = null; state.nextDeer = state.t + 18 + Math.random() * 25;
-      navigator.vibrate && navigator.vibrate(30);
     }
   }
-  if (!it) {
-    if (best < 0) return;
-    it = state.items.splice(best, 1)[0];
+  if (!it && best < 0) return;
+  // lumimyrskyssä jokainen vaatii kaksi tökkäystä 2 sekunnin sisällä
+  const target = it ? dr : state.items[best];
+  if (state.storm.phase === "on" && !(target.hit1 && state.t - target.hit1 <= DOUBLE_TAP)) {
+    target.hit1 = state.t;
+    audio.tick();
+    state.fx.push({ kind: "txt", x: it ? dr.x : (target.bx || target.x), y: (it ? dr.y : target.y) - target.size, t: 0, text: "1/2", color: "#f0e442" });
+    return;
   }
+  if (it) { state.deer = null; state.nextDeer = state.t + 18 + Math.random() * 25; navigator.vibrate && navigator.vibrate(30); }
+  else it = state.items.splice(best, 1)[0];
+  if (it.type >= 4) { popGiant(it); return; }
   const pts = TYPES[it.type].pts;
   state.score += pts;
   audio.plop(it.type);
@@ -673,6 +725,29 @@ cv.addEventListener("pointerdown", e => {
   if (it.type === 3) audio.jingle();
   updateHud();
 }, { passive: false });
+
+function popGiant(gt) {
+  const inner = TYPES[gt.type].inner, d = difficulty();
+  const x0 = gt.bx || gt.x;
+  for (let k = 0; k < 5; k++) {
+    const size = sizeOf(inner);
+    const a = -Math.PI / 2 + (k - 2) * 0.55 + (Math.random() - 0.5) * 0.25;   // viuhkana eri suuntiin
+    const sp = H * (0.75 + Math.random() * 0.35);
+    state.items.push({
+      type: inner, size, x: x0, y: gt.y, bx: x0,
+      vx: Math.cos(a) * sp * 1.1, vy: Math.sin(a) * sp, launch: true,
+      fall: H * TYPES[inner].speed * d.speed * (0.8 + Math.random() * 0.3),
+      sway: size * 0.3, swayF: 1 + Math.random(), ph: 0,
+      rot: 0, vr: (Math.random() - 0.5) * 3,
+    });
+  }
+  state.caught[gt.type] = (state.caught[gt.type] || 0) + 1;
+  state.fx.push({ kind: "pop", x: x0, y: gt.y, r: gt.size, t: 0 });
+  state.fx.push({ kind: "txt", x: x0, y: gt.y - gt.size, t: 0, text: "POKS!", color: "#f0e442" });
+  audio.plop(2); audio.jingle();
+  navigator.vibrate && navigator.vibrate(50);
+  updateHud();
+}
 
 // ---------- tauko ----------
 function pause() {
