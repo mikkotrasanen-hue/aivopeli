@@ -75,7 +75,7 @@
       <div><canvas id="lg2" width="108" height="108"></canvas>Lahja<br><b>10</b></div>
       <div><canvas id="lg3" width="108" height="108"></canvas>Poro<br><b>50</b></div>
     </div>
-    <p>Hiutaleet leijuvat tonttujen ja lahjojen edessä, joten siivoa ne ensin pois tieltä. Varo yllättäviä lumimyrskyjä: myrskyn aikana jokaista pitää tökätä kahdesti kahden sekunnin sisällä. Nappaa myös ohi loikkiva poro, jos ehdit!</p>
+    <p>Hiutaleet leijuvat tonttujen ja lahjojen edessä, joten siivoa ne ensin pois tieltä. Varo yllättäviä lumimyrskyjä: myrskyn aikana jokaista pitää tökätä kahdesti kahden sekunnin sisällä. Nappaa myös ohi loikkivat porot, jos ehdit. Niitä tulee joskus kokonainen lauma!</p>
     <p><b>Jättitonttu ja jättilahja</b> (×5): poksauta, niin sisältä lentää viisi tonttua tai lahjaa eri suuntiin. Jos jätti pääsee maahan, lumeen hautautuu kerralla 25 tai 50 pistettä.</p>
     <p>Mitä enemmän hiutaleita pääsee maahan, sitä nopeammin lumipeite kasvaa.</p>
     <p>Maahan päässeet hiutaleet kasvattavat lumipeitettä. Maahan päässeet tontut ja lahjat hautautuvat.</p>
@@ -390,7 +390,7 @@ function nextStormAt(t) { return t + 22 + Math.random() * 25; }
 const state = {
   running: false, paused: false, items: [], buried: [], fx: [],
   score: 0, buriedPts: 0, snow: 0, t: 0, spawnAcc: 0,
-  caught: [0, 0, 0, 0], last: 0, deer: null, nextDeer: 0,
+  caught: [0, 0, 0, 0], last: 0, deers: [], nextDeer: 0,
   storm: { phase: "none", t: 0, next: 0, wind: 0, streaks: [] },
 };
 
@@ -438,7 +438,7 @@ function startGame() {
     running: true, paused: false, items: [], buried: [], fx: [],
     score: 0, buriedPts: 0, snow: 0.02, t: 0, spawnAcc: 0.7, caught: [0, 0, 0, 0], last: performance.now(), landed: 0,
     nextGiant: location.hash === "#jatti" ? 1 : 15 + Math.random() * 20,
-    deer: null, nextDeer: location.hash === "#poro" ? 2 : 12 + Math.random() * 18,
+    deers: [], nextDeer: location.hash === "#poro" ? 2 : location.hash === "#lauma" ? -2 : 12 + Math.random() * 18,
     storm: { phase: "none", t: 0, next: location.hash === "#myrsky" ? 3 : 15 + Math.random() * 15, wind: 0, streaks: [] },
   });
   audio.init(); audio.startBells();
@@ -534,25 +534,31 @@ function update(dt) {
 }
 
 function updateDeer(dt) {
-  let dr = state.deer;
-  if (!dr && state.t >= state.nextDeer) {
+  if (!state.deers.length && state.t >= Math.abs(state.nextDeer)) {
+    // joskus yksi poro, joskus 2–10 poron lauma
+    const herd = state.nextDeer < 0 || Math.random() < 0.35;
+    const n = herd ? 2 + Math.floor(Math.random() * 9) : 1;
     const size = Math.max(30, UNIT * TYPES[3].size);
     const dir = Math.random() < 0.5 ? 1 : -1;
     const top = H * 0.2, bottom = Math.max(top + 20, snowTopY(W / 2) - size * 2.2);
-    dr = state.deer = {
-      size, dir, x: dir > 0 ? -size * 2 : W + size * 2,
-      baseY: top + Math.random() * (bottom - top),
-      vx: dir * (W / (2.2 + Math.random() * 0.8)),   // ylittää näytön noin 2–3 sekunnissa
-      ph: 0, hop: size * (1.1 + Math.random() * 0.5), y: 0,
-    };
+    const vx = dir * (W / (2.2 + Math.random() * 0.8));   // ylittää näytön noin 2–3 sekunnissa
+    for (let k = 0; k < n; k++) {
+      state.deers.push({
+        size, dir, x: dir > 0 ? -size * 2 - k * size * (1.6 + Math.random()) : W + size * 2 + k * size * (1.6 + Math.random()),
+        baseY: top + Math.random() * (bottom - top),
+        vx: vx * (0.95 + Math.random() * 0.1),
+        ph: Math.random() * 3, hop: size * (1.1 + Math.random() * 0.5), y: 0,
+      });
+    }
   }
-  if (!dr) return;
-  dr.x += dr.vx * dt;
-  dr.ph += dt * 5.5;
-  dr.y = dr.baseY - Math.abs(Math.sin(dr.ph)) * dr.hop;
-  if ((dr.dir > 0 && dr.x > W + dr.size * 2) || (dr.dir < 0 && dr.x < -dr.size * 2)) {
-    state.deer = null; state.nextDeer = state.t + 18 + Math.random() * 25;
+  for (let i = state.deers.length - 1; i >= 0; i--) {
+    const dr = state.deers[i];
+    dr.x += dr.vx * dt;
+    dr.ph += dt * 5.5;
+    dr.y = dr.baseY - Math.abs(Math.sin(dr.ph)) * dr.hop;
+    if ((dr.dir > 0 && dr.x > W + dr.size * 2) || (dr.dir < 0 && dr.x < -dr.size * 2)) state.deers.splice(i, 1);
   }
+  if (!state.deers.length && state.t >= Math.abs(state.nextDeer)) state.nextDeer = state.t + 18 + Math.random() * 25;
 }
 
 function updateStorm(dt) {
@@ -608,8 +614,7 @@ function drawFrame() {
 
   // takana: tontut, lahjat ja poro
   for (const it of state.items) if (it.type !== 0) DRAW[it.type](g, it.bx || it.x, it.y, it.size, it.rot);
-  const dr = state.deer;
-  if (dr) drawDeer(g, dr.x, dr.y, dr.size, Math.cos(dr.ph) * 0.12 * dr.dir, dr.dir, dr.ph * 2);
+  for (const dr of state.deers) drawDeer(g, dr.x, dr.y, dr.size, Math.cos(dr.ph) * 0.12 * dr.dir, dr.dir, dr.ph * 2);
   // edessä: hiutaleet ja myrsky
   for (const it of state.items) if (it.type === 0) drawFlake(g, it.bx || it.x, it.y, it.size, it.rot);
   const st = state.storm;
@@ -623,7 +628,7 @@ function drawFrame() {
 
   // puoliksi tökätyt: keltainen rengas, joka kutistuu 2 sekunnissa
   const marks = state.items.filter(it => it.hit1 && state.t - it.hit1 <= DOUBLE_TAP).map(it => [it.bx || it.x, it.y, it.size, it.hit1]);
-  if (dr && dr.hit1 && state.t - dr.hit1 <= DOUBLE_TAP) marks.push([dr.x, dr.y - dr.size * 0.3, dr.size * 1.2, dr.hit1]);
+  for (const dr of state.deers) if (dr.hit1 && state.t - dr.hit1 <= DOUBLE_TAP) marks.push([dr.x, dr.y - dr.size * 0.3, dr.size * 1.2, dr.hit1]);
   for (const [mx, my, ms, h] of marks) {
     const left = 1 - (state.t - h) / DOUBLE_TAP;
     g.strokeStyle = "#f0e442"; g.lineWidth = 4;
@@ -696,11 +701,12 @@ cv.addEventListener("pointerdown", e => {
     if ((isFront && !front) || (isFront === front && score < bestD)) { bestD = score; best = i; front = isFront; }
   }
   let it;
-  const dr = state.deer;
-  if (!front && dr) {
-    const dx = (px - dr.x) * dr.dir, dy = py - dr.y;
-    if (dx > -dr.size * 1.1 && dx < dr.size * 1.5 && dy > -dr.size * 1.6 && dy < dr.size * 1.0) {
-      it = { type: 3, x: dr.x, bx: dr.x, y: dr.y, size: dr.size };
+  let dr = null;
+  if (!front) for (const d of state.deers) {
+    const dx = (px - d.x) * d.dir, dy = py - d.y;
+    if (dx > -d.size * 1.1 && dx < d.size * 1.5 && dy > -d.size * 1.6 && dy < d.size * 1.0) {
+      dr = d; it = { type: 3, x: d.x, bx: d.x, y: d.y, size: d.size };
+      break;
     }
   }
   if (!it && best < 0) return;
@@ -712,7 +718,7 @@ cv.addEventListener("pointerdown", e => {
     state.fx.push({ kind: "txt", x: it ? dr.x : (target.bx || target.x), y: (it ? dr.y : target.y) - target.size, t: 0, text: "1/2", color: "#f0e442" });
     return;
   }
-  if (it) { state.deer = null; state.nextDeer = state.t + 18 + Math.random() * 25; navigator.vibrate && navigator.vibrate(30); }
+  if (it) { state.deers.splice(state.deers.indexOf(dr), 1); navigator.vibrate && navigator.vibrate(30); }
   else it = state.items.splice(best, 1)[0];
   if (it.type >= 4) { popGiant(it); return; }
   const pts = TYPES[it.type].pts;
