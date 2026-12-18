@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <title>Aivoportit</title>
-<meta name="claude:search" content="Aivoportit on suomenkielinen aivopeli, jossa pelaaja läpäisee portteja: muisti-, reaktio-, päässälasku- ja välähdystehtäviä satunnaisessa järjestyksessä. Tehtävät vaikeutuvat, ja pelissä on elämät ja aikahaaste. Tumma, mobiiliystävällinen ja värisokeille sopiva asettelu, jossa kohteet erottuvat myös muodosta ja symbolista.">
+<meta name="claude:search" content="Aivoportit on suomenkielinen aivopeli, jossa pelaaja läpäisee portteja: muisti-, reaktio-, päässälasku- ja välähdystehtäviä satunnaisessa järjestyksessä. Tehtävät vaikeutuvat, ja pelissä on elämät ja aikahaaste. Tumma, mobiiliystävällinen ja värisokeille sopiva asettelu, jossa kohteet erottuvat myös muodosta ja symbolista. Pelaaja antaa nimimerkin, ja tulokset näkyvät top 10 -listana.">
 <style>
   :root{--bg:#0f1420;--panel:#182033;--fg:#e8ecf5;--muted:#8d98b3;--acc:#4f8cff;--ok:#56b4e9;--bad:#ff8c1a;--warn:#f0e442}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -85,6 +85,18 @@
   .analysis td{padding:3px 8px}
   td{padding:3px 10px}
   .hint{font-size:13px;color:var(--muted);margin-top:10px}
+  .nick{display:flex;flex-direction:column;align-items:center;gap:6px;margin:8px 0 4px}
+  .nick label{font-size:14px;color:var(--muted)}
+  #nick{font-size:18px;width:min(260px,80vw);padding:10px 12px;border-radius:10px;border:2px solid #2c3a59;background:#0f1420;color:var(--fg);text-align:center;-webkit-user-select:text;user-select:text}
+  #nick:focus{outline:none;border-color:var(--acc)}
+  #nick.need{border-color:var(--bad)}
+  .top{margin-top:12px;max-width:100%}
+  .top h3{margin:0;font-size:15px;color:var(--muted);font-weight:600}
+  .top table{margin-top:6px}
+  .top td b{color:var(--fg)}
+  .top td.nm{color:var(--fg);max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+  .top tr.me td{background:#4f8cff26}.top tr.me td:first-child::before{content:"▶ "}
+  @media (max-width:430px){.dcol{display:none}.top td,.top th{padding:3px 5px}}
   .shake{animation:shake .3s}
   @keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
 </style>
@@ -112,14 +124,23 @@ const BASE_ROUNDS = 10;   // pohjakierros: näissä ei menetetä elämiä
 const PENALTY = 3;        // jokainen menetetty elämä nostaa vaikeustasoa näin monta porrasta pysyvästi
 
 const STORE = "aivoportit.scores.v2";
+const TOP_N = 10;
+// Nimimerkki: viimeisin muistetaan oletukseksi
+const NICK_KEY = "aivoportit.nick";
+let nick = (() => { try { return localStorage.getItem(NICK_KEY) || ""; } catch { return ""; } })();
+const getNick = () => nick.trim() || "Nimetön";
+const setNick = v => { nick = v.slice(0, 16); try { localStorage.setItem(NICK_KEY, nick); } catch {} };
+const esc = v => String(v).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // Omat ennätyslistat: Portit-tila ja jokainen aikahaasteen kesto
 const storeKey = m => m === "gates" ? STORE : "aivoportit.time." + m;
 const loadScores = (m = state.mode) => { try { return JSON.parse(localStorage.getItem(storeKey(m))) || []; } catch { return []; } };
 const saveScore = (s, g, m = state.mode) => {
   const list = loadScores(m);
-  list.push({ score: s, gates: g, date: new Date().toLocaleDateString("fi-FI") });
+  const id = Date.now();
+  list.push({ id, name: getNick(), score: s, gates: g, date: new Date().toLocaleDateString("fi-FI") });
+  state.lastId = id;
   list.sort((a, b) => b.score - a.score);
-  try { localStorage.setItem(storeKey(m), JSON.stringify(list.slice(0, 5))); } catch {}
+  try { localStorage.setItem(storeKey(m), JSON.stringify(list.slice(0, TOP_N))); } catch {}
 };
 
 let state = { mode: "gates", gate: 0, score: 0, lives: LIVES, penalty: 0, running: false, timerRAF: 0, log: [] };
@@ -520,7 +541,10 @@ function analysis() {
 function scoreTable() {
   const s = loadScores();
   if (!s.length) return "";
-  return `<table>${s.map((x, i) => `<tr><td>${i + 1}.</td><td><b style="color:var(--fg)">${x.score}</b></td><td>${x.gates} ${state.mode === "gates" ? "tehtävää" : "oikein"}</td><td>${x.date}</td></tr>`).join("")}</table>`;
+  const unit = state.mode === "gates" ? "tehtävää" : "oikein";
+  return `<div class="top"><h3>Top ${TOP_N}${state.mode === "gates" ? "" : ` · aikahaaste ${state.mode} s`}</h3><table>
+    <tr><th>#</th><th>Nimimerkki</th><th>Pisteet</th><th>${unit}</th><th class="dcol">Päivä</th></tr>
+    ${s.map((x, i) => `<tr class="${x.id && x.id === state.lastId ? "me" : ""}"><td>${i + 1}.</td><td class="nm">${esc(x.name || "–")}</td><td><b>${x.score}</b></td><td>${x.gates}</td><td class="dcol">${esc(x.date)}</td></tr>`).join("")}</table></div>`;
 }
 
 // ---------- Aikahaaste ----------
@@ -594,6 +618,9 @@ function intro() {
   const best = m => (loadScores(m)[0] || { score: 0 }).score;
   card.innerHTML = `<h2>Aivoportit</h2>
     <p><span class="tag t-muisti">Muisti</span> <span class="tag t-reaktio">Reaktio</span> <span class="tag t-lasku">Päässälasku</span> <span class="tag t-valahdys">Välähdys</span></p>
+    <div class="nick"><label for="nick">Nimimerkki</label>
+      <input id="nick" maxlength="16" autocomplete="nickname" autocapitalize="words" spellcheck="false" placeholder="Kirjoita nimimerkki" value="${esc(nick)}">
+      <div class="hint" id="nickHint" hidden>Kirjoita ensin nimimerkki</div></div>
     <p>Valitse pelimuoto. Pisteet tulevat oikeellisuudesta ja nopeudesta.</p>
     <div class="modes">
       <div class="mode"><h3>Portit</h3>
@@ -605,11 +632,17 @@ function intro() {
         <div class="row">${[30, 60, 120].map(x => `<button data-m="${x}">${x} s</button>`).join("")}</div>
         <div class="hint">Ennätykset: ${[30, 60, 120].map(x => `${x} s ${best(String(x))}`).join(" · ")}</div></div>
     </div>`;
-  card.querySelectorAll("[data-m]").forEach(b => b.onclick = () => start(b.dataset.m));
+  const inp = $("nick");
+  inp.addEventListener("input", () => { setNick(inp.value); inp.classList.remove("need"); $("nickHint").hidden = true; });
+  inp.addEventListener("keydown", e => { if (e.key === "Enter") inp.blur(); });
+  card.querySelectorAll("[data-m]").forEach(b => b.onclick = () => {
+    if (!nick.trim()) { inp.classList.add("need"); $("nickHint").hidden = false; inp.focus(); return; }
+    setNick(nick.trim()); inp.blur(); start(b.dataset.m);
+  });
 }
 
 document.addEventListener("keydown", e => {
-  if (e.code === "Space" && !state.running && document.activeElement.tagName !== "INPUT") { e.preventDefault(); start(state.mode); }
+  if (e.code === "Space" && !state.running && document.activeElement.tagName !== "INPUT" && nick.trim()) { e.preventDefault(); start(state.mode); }
 });
 intro();
 </script>
