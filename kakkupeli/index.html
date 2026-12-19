@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0f2a44">
+<title>Kakkulinja</title>
+<meta name="claude:search" content="Leipomon tuotantolinjapeli, jossa pelaaja on leipurimestari. Kakkutilauksia tulee myymälään, ja kakut kulkevat linjaa pitkin: astiat, vatkainkoneet, vuoat, uuni, kermavaahto, päällystys ja pakkaus. Pelaaja aloittaa kakkuja, vatkaa kermaa, tilaa sokeria, jauhoja, munia, kermaa ja koristeita ennen kuin ne loppuvat ja ostaa päivien välissä lisää astioita, vuokia ja vatkaimia. Viisi päivää, top 10 -lista. Kakkupeli, leipomopeli.">
+<style>
+  :root { --ok:#56b4e9; --bad:#ff8c1a; --warn:#f0e442; --fg:#fff; --panel:#0f2a44f2; --card:#ffffff12; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:#0f2a44; color:var(--fg);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow:hidden;
+    overscroll-behavior:none; -webkit-user-select:none; user-select:none; }
+  #game { position:fixed; inset:0; display:none; flex-direction:column; max-width:520px; margin:0 auto;
+    padding:calc(4px + env(safe-area-inset-top)) 8px calc(8px + env(safe-area-inset-bottom)); gap:6px; }
+  #game.on { display:flex; }
+  #hud { display:flex; align-items:center; gap:8px; font-weight:800; }
+  #hud .big { font-size:18px; font-variant-numeric:tabular-nums; }
+  #hud .small { font-size:12px; font-weight:700; opacity:.9; }
+  #hud .grow { flex:1; text-align:center; }
+  .hudBtn { background:#ffffff22; border:0; color:#fff; font-size:19px; width:40px; height:40px; border-radius:12px; cursor:pointer; }
+  section { background:var(--card); border-radius:12px; padding:6px 8px; }
+  .stitle { font-size:12px; font-weight:800; opacity:.8; text-transform:uppercase; letter-spacing:.5px; display:flex; justify-content:space-between; }
+  #orderList { display:flex; gap:6px; overflow:hidden; min-height:46px; margin-top:4px; }
+  .order { flex:0 0 auto; width:54px; background:#ffffff1a; border-radius:9px; padding:3px; text-align:center; font-size:20px; line-height:1.1; }
+  .order .tm { font-size:11px; font-weight:800; font-variant-numeric:tabular-nums; }
+  .order.hurry { background:#ff8c1a55; }
+  .empty { font-size:13px; opacity:.7; align-self:center; }
+  #stock { display:grid; grid-template-columns:repeat(5,1fr); gap:5px; margin-top:4px; }
+  .ing { background:#ffffff14; border-radius:9px; padding:4px 2px 3px; text-align:center; }
+  .ing .em { font-size:22px; line-height:1.1; }
+  .ing .cnt { font-size:14px; font-weight:800; font-variant-numeric:tabular-nums; }
+  .ing .cnt small { font-weight:600; opacity:.7; font-size:11px; }
+  .ing.low { background:#ff8c1a40; }
+  .ing.out { background:#ff8c1a88; animation:blink 1s infinite; }
+  @keyframes blink { 50% { background:#ff8c1a33; } }
+  .ing button { width:100%; margin-top:3px; border:0; border-radius:7px; padding:6px 0; font-size:12px; font-weight:800;
+    background:var(--ok); color:#06203a; cursor:pointer; }
+  .ing button:disabled { background:#ffffff26; color:#ffffffaa; cursor:default; }
+  .ing .del { height:4px; border-radius:2px; background:#ffffff22; margin-top:3px; overflow:hidden; }
+  .ing .del i { display:block; height:100%; background:var(--warn); width:0; }
+  #line { flex:1; display:flex; flex-direction:column; gap:4px; overflow:hidden; padding:6px; }
+  #rows { flex:1; display:flex; flex-direction:column; gap:4px; }
+  .row { flex:1; max-height:64px; display:flex; align-items:center; gap:6px; background:#ffffff0d; border-radius:9px; padding:3px 5px; min-height:40px; }
+  .row.jam { background:#ff8c1a40; box-shadow:inset 0 0 0 2px var(--bad); }
+  .row .lab { width:78px; flex:0 0 78px; font-size:12px; font-weight:800; line-height:1.15; }
+  .row .lab small { display:block; font-weight:600; opacity:.75; font-size:10.5px; }
+  .slots { display:flex; gap:4px; flex:1; flex-wrap:wrap; align-items:center; }
+  .slot { width:44px; height:40px; border-radius:7px; background:#ffffff14; border:1px dashed #ffffff40; position:relative;
+    display:flex; align-items:center; justify-content:center; font-size:18px; overflow:hidden; }
+  .slot.busy { border:1px solid #ffffff55; background:#56b4e933; }
+  .slot.wait { border:1px solid var(--bad); background:#ff8c1a40; }
+  .slot.done { border:1px solid var(--warn); background:#f0e44233; }
+  .slot b { position:absolute; left:0; bottom:0; height:4px; background:var(--warn); }
+  .slot.oven { width:72px; }
+  .q { font-size:11px; font-weight:800; color:var(--bad); white-space:nowrap; }
+  .q.ok { color:var(--ok); }
+  #actions { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  #actions button { border:0; border-radius:12px; padding:10px 4px 8px; font-size:17px; font-weight:800; background:var(--warn); color:#111; cursor:pointer; }
+  #actions button small { display:block; font-size:11px; font-weight:700; margin-top:2px; min-height:14px; }
+  #actions button:disabled { background:#ffffff26; color:#ffffffbb; cursor:default; }
+  #banner { position:fixed; left:50%; transform:translateX(-50%); top:calc(54px + env(safe-area-inset-top)); z-index:5;
+    background:#111e; color:var(--warn); font-weight:800; font-size:14px; padding:7px 14px; border-radius:20px;
+    display:none; pointer-events:none; white-space:nowrap; max-width:96vw; overflow:hidden; text-overflow:ellipsis; }
+  .screen { position:fixed; inset:0; display:none; align-items:center; justify-content:center; padding:16px; z-index:10;
+    padding-top:calc(16px + env(safe-area-inset-top)); overflow:auto; background:#0f2a44cc; }
+  .screen.on { display:flex; }
+  .card { background:var(--panel); border-radius:18px; padding:20px; width:100%; max-width:440px; box-shadow:0 10px 40px #0008; margin:auto; }
+  h1 { margin:0 0 6px; font-size:36px; text-align:center; }
+  h2 { margin:0 0 10px; font-size:24px; text-align:center; }
+  p { margin:6px 0; line-height:1.45; font-size:15px; }
+  ul.rules { margin:8px 0 12px; padding-left:20px; font-size:14px; line-height:1.5; }
+  label { font-size:14px; display:block; margin:10px 0 4px; }
+  input { width:100%; font-size:18px; padding:10px 12px; border-radius:10px; border:1px solid #ffffff55;
+    background:#ffffff14; color:#fff; user-select:text; -webkit-user-select:text; }
+  input:focus { outline:3px solid var(--warn); }
+  button.big { width:100%; font-size:20px; font-weight:800; padding:14px; border:0; border-radius:12px;
+    background:var(--warn); color:#111; margin-top:14px; cursor:pointer; }
+  button.ghost { width:100%; font-size:16px; padding:10px; border:1px solid #ffffff55; border-radius:12px;
+    background:transparent; color:#fff; margin-top:10px; cursor:pointer; }
+  button:focus-visible { outline:3px solid #fff; outline-offset:2px; }
+  .err { color:var(--warn); font-size:14px; min-height:18px; margin-top:4px; }
+  table { width:100%; border-collapse:collapse; font-size:15px; margin-top:8px; }
+  td { padding:5px 4px; border-bottom:1px solid #ffffff1f; }
+  td.n { text-align:right; font-variant-numeric:tabular-nums; }
+  tr.me td { background:#56b4e940; font-weight:800; }
+  .big-score { font-size:48px; font-weight:800; text-align:center; margin:4px 0; font-variant-numeric:tabular-nums; }
+  .rows { margin:10px 0; font-size:15px; }
+  .rows div { display:flex; justify-content:space-between; padding:4px 0; border-bottom:1px solid #ffffff1f; }
+  .rows b { font-variant-numeric:tabular-nums; }
+  .note { font-size:13px; opacity:.85; text-align:center; }
+  .upg { display:flex; align-items:center; gap:8px; padding:7px 0; border-bottom:1px solid #ffffff1f; font-size:14px; }
+  .upg .t { flex:1; }
+  .upg .t small { display:block; opacity:.75; font-size:12px; }
+  .upg button { border:0; border-radius:9px; padding:8px 10px; font-weight:800; font-size:14px; background:var(--ok); color:#06203a; cursor:pointer; min-width:74px; }
+  .upg button:disabled { background:#ffffff26; color:#ffffffaa; cursor:default; }
+</style>
+</head>
+<body>
+
+<div id="game">
+  <div id="hud">
+    <div>
+      <div class="big" id="hClock">8:00</div>
+      <div class="small" id="hDay">Päivä 1/5</div>
+    </div>
+    <div class="grow">
+      <div class="big" id="hMoney">60 €</div>
+      <div class="small" id="hRep" aria-label="Maine">★★★★★</div>
+    </div>
+    <button class="hudBtn" id="hPause" aria-label="Tauko">⏸</button>
+    <button class="hudBtn" id="hSound" aria-label="Äänet">🔊</button>
+  </div>
+
+  <section>
+    <div class="stitle"><span>🧾 Tilaukset</span><span id="shelf">🏪 Hyllyssä 0</span></div>
+    <div id="orderList"></div>
+  </section>
+
+  <section>
+    <div class="stitle"><span>📦 Varasto</span><span id="stockNote"></span></div>
+    <div id="stock"></div>
+  </section>
+
+  <section id="line"></section>
+
+  <div id="actions">
+    <button id="bCake">🎂 Aloita kakku<small id="bCakeS"></small></button>
+    <button id="bWhip">🥛 Vatkaa kermaa<small id="bWhipS"></small></button>
+  </div>
+</div>
+<div id="banner"></div>
+
+<div class="screen on" id="menu">
+  <div class="card">
+    <h1>Kakkulinja</h1>
+    <p class="note">Olet leipurimestari. Pidä tuotantolinja käynnissä ja myymälän asiakkaat tyytyväisinä.</p>
+    <ul class="rules">
+      <li>Myymälään tulee <b>kakkutilauksia</b>. Jokaisella asiakkaalla on rajattu kärsivällisyys.</li>
+      <li><b>🎂 Aloita kakku</b>: astiaan laitetaan 🍬1 sokeria, 🌾2 jauhoja ja 🥚3 munaa. Sen jälkeen kakku kulkee linjaa itse: vatkain → vuoka → uuni → päällystys → pakkaus → myymälä.</li>
+      <li><b>Uuniin mahtuu vain yksi vuoka kerrallaan.</b> Astioita, vuokia ja vatkaimia on rajallisesti, joten älä aloita liikaa kerralla tai linja ruuhkautuu.</li>
+      <li><b>🥛 Vatkaa kermaa</b>: yksi kerma = kermavaahto yhteen kakkuun. Vatkaaminen vie vatkainkoneen. Vaahto härskiintyy 45 sekunnissa, joten tee sopiva määrä.</li>
+      <li>Päällystys vie annoksen kermavaahtoa ja 🍓1 koristeen.</li>
+      <li><b>Tilaa raaka-aineet ajoissa!</b> Toimitus kestää 10–20 sekuntia.</li>
+      <li>Kakku myydään 40 €, nopeasta toimituksesta 10 € tippi. Tyhjin käsin lähtenyt asiakas vie tähden. Kun tähdet loppuvat, peli päättyy.</li>
+      <li>5 työpäivää. Päivien välissä voit ostaa lisää astioita, vuokia, vatkaimia ja paremman uunin.</li>
+    </ul>
+    <label for="nick">Nimimerkki</label>
+    <input id="nick" maxlength="16" autocomplete="nickname" placeholder="esim. Leipuri">
+    <div class="err" id="nickErr"></div>
+    <button class="big" id="startBtn">Avaa leipomo</button>
+    <button class="ghost" id="soundBtn">Äänet: päällä</button>
+    <h2 style="margin-top:18px">Top 10</h2>
+    <div id="menuTop"></div>
+  </div>
+</div>
+
+<div class="screen" id="dayStart">
+  <div class="card">
+    <h2 id="dsTitle">Päivä 1</h2>
+    <p id="dsText"></p>
+    <button class="big" id="dsGo">Avaa ovet</button>
+  </div>
+</div>
+
+<div class="screen" id="dayEnd">
+  <div class="card">
+    <h2 id="deTitle">Päivä 1 ohi</h2>
+    <div class="rows" id="deRows"></div>
+    <h2 style="font-size:19px;margin-top:14px">Hankinnat</h2>
+    <div id="upgList"></div>
+    <button class="big" id="deNext">Seuraava päivä</button>
+  </div>
+</div>
+
+<div class="screen" id="pause">
+  <div class="card">
+    <h2>Tauko</h2>
+    <button class="big" id="pResume">Jatka</button>
+    <button class="ghost" id="pQuit">Lopeta peli</button>
+  </div>
+</div>
+
+<div class="screen" id="over">
+  <div class="card">
+    <h2 id="oTitle">Peli päättyi</h2>
+    <p class="note" id="oSub"></p>
+    <div class="rows" id="oRows"></div>
+    <div class="big-score" id="oTotal">0</div>
+    <p class="note">pisteet</p>
+    <p class="note" id="oPlace"></p>
+    <div id="oTop"></div>
+    <button class="big" id="againBtn">Uusi peli</button>
+    <button class="ghost" id="menuBtn">Valikkoon</button>
+  </div>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const K_SCORES = 'kakkulinja.scores.v1', K_NICK = 'kakkulinja.nick', K_SOUND = 'kakkulinja.sound';
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+const rnd = (a, b) => a + Math.random() * (b - a);
+const hashDay = location.hash.match(/paiva(\d)/);
+const FAST = /nopea/.test(location.hash);
+const TEST = !!hashDay || FAST;
+
+/* ---------- Säännöt ja luvut ---------- */
+const DAYS = 5;
+const PRICE = 40, TIP = 10;
+const T = { fill: 3, mix: 6, pour: 2, bake: 12, whip: 5, coat: 4, pack: 3 };
+const CREAM_LIFE = 45;
+const JAM_AFTER = 8;                 // s jonossa = ruuhka
+const ING = [
+  { k: 'sokeri',   e: '🍬', name: 'Sokeri',   pack: 5,  cost: 6,  time: 14, cap: 10, start: 4 },
+  { k: 'jauhot',   e: '🌾', name: 'Jauhot',   pack: 8,  cost: 6,  time: 12, cap: 16, start: 8 },
+  { k: 'munat',    e: '🥚', name: 'Kananmunat', pack: 12, cost: 9, time: 10, cap: 24, start: 12 },
+  { k: 'kerma',    e: '🥛', name: 'Kerma',    pack: 4,  cost: 8,  time: 16, cap: 8,  start: 3 },
+  { k: 'koristeet', e: '🍓', name: 'Koristeet', pack: 6, cost: 10, time: 20, cap: 12, start: 5 },
+];
+const RECIPE = { sokeri: 1, jauhot: 2, munat: 3 };
+const UPG = [
+  { k: 'bowls',  name: '🥣 Uusi astia',      desc: 'Useampi kakku voi olla tekeillä.', cost: 30, max: 5 },
+  { k: 'tins',   name: '🍰 Uusi kakkuvuoka', desc: 'Useampi kakku voi odottaa uunia ja päällystystä.', cost: 25, max: 5 },
+  { k: 'mixers', name: '🌀 Uusi vatkainkone', desc: 'Taikina ja kerma eivät jonota toisiaan.', cost: 60, max: 3 },
+  { k: 'turbo',  name: '🔥 Kiertoilmauuni',   desc: 'Paistoaika 12 s → 8 s.', cost: 90, max: 1 },
+  { k: 'store',  name: '📦 Isompi varasto',   desc: 'Varaston koko ja toimituserät ×1,5.', cost: 40, max: 1 },
+];
+const CUSTOMERS = ['👩', '👨', '👵', '👴', '🧑', '👧', '👦', '🧔', '👩‍🦰', '👨‍🦱'];
+function dayParams(d) {
+  return { len: FAST ? 40 : 150, gap: 24 - 3.3 * (d - 1), patience: 85 - 5 * (d - 1) };
+}
+
+/* ---------- Äänet ---------- */
+let AC = null, soundOn = store.get(K_SOUND, true);
+function initAudio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch { AC = null; }
+}
+function env(g, t, a, d, peak) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); }
+function tone(f, type, dur, peak, delay = 0) {
+  if (!AC || !soundOn) return; const t = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.value = f; o.connect(g); g.connect(AC.destination); env(g, t, 0.01, dur, peak); o.start(t); o.stop(t + dur + 0.05);
+}
+const sfx = {
+  click() { tone(660, 'triangle', 0.08, 0.08); },
+  cash() { tone(1318, 'sine', 0.12, 0.12); tone(1760, 'sine', 0.25, 0.12, 0.09); },
+  ding() { tone(1046, 'sine', 0.3, 0.12); },
+  truck() { tone(196, 'square', 0.15, 0.05); tone(247, 'square', 0.2, 0.05, 0.15); },
+  sad() { tone(330, 'triangle', 0.25, 0.14); tone(247, 'triangle', 0.4, 0.14, 0.2); },
+  tune(ok) { (ok ? [523, 659, 784, 1046] : [392, 330, 262]).forEach((f, i) => tone(f, 'triangle', 0.3, 0.16, i * 0.13)); },
+};
+function syncSound() { $('soundBtn').textContent = 'Äänet: ' + (soundOn ? 'päällä' : 'pois'); $('hSound').textContent = soundOn ? '🔊' : '🔇'; }
+function toggleSound() { soundOn = !soundOn; store.set(K_SOUND, soundOn); syncSound(); if (soundOn) initAudio(); }
+$('soundBtn').onclick = toggleSound; $('hSound').onclick = toggleSound; syncSound();
+
+/* ---------- Banneri ---------- */
+let bannerT = 0, bannerKey = '', bannerSeen = {};
+function banner(txt, key, secs = 2.6) {
+  const now = performance.now();
+  if (key && bannerSeen[key] && now - bannerSeen[key] < 9000) return;
+  if (key) bannerSeen[key] = now;
+  $('banner').textContent = txt; $('banner').style.display = 'block'; bannerT = secs;
+}
+
+/* ---------- Pelitila ---------- */
+let G = null;      // koko peli
+let S = null;      // päivän käynnissä oleva tila (null = ei käynnissä)
+let seq = 0;
+
+function newGame() {
+  const stock = {}, cap = {};
+  for (const i of ING) { stock[i.k] = i.start; cap[i.k] = i.cap; }
+  G = { day: hashDay ? +hashDay[1] : 1, money: 60, rep: 5, stock, cap, packMul: 1,
+        bowls: 2, tins: 2, mixers: 1, turbo: 0, store: 0,
+        cakes: [], whips: [], portions: [], shelf: 0, deliv: {},
+        total: { sold: 0, missed: 0, income: 0, spend: 0, spoiled: 0 } };
+  if (hashDay) { G.money = 60 + 60 * (G.day - 1); }
+  showDayStart();
+}
+
+function showDayStart() {
+  const p = dayParams(G.day);
+  $('dsTitle').textContent = `Päivä ${G.day}/${DAYS}`;
+  const txt = [
+    'Rauhallinen aloitus. Aloita ensimmäinen kakku heti ja tilaa sokeria, sitä on vähän.',
+    'Asiakkaita tulee vähän tiheämmin. Muista vatkata kermaa ennen kuin kakku tulee uunista.',
+    'Kiireinen päivä. Uuni on linjan pullonkaula: pidä se koko ajan käytössä.',
+    'Ruuhkapäivä! Varmista, että varastossa on kaikkea ennen kuin se loppuu.',
+    'Viimeinen ja kiireisin päivä. Näytä, kuka on leipurimestari!',
+  ][G.day - 1];
+  $('dsText').innerHTML = `${txt}<br><br><span class="note">Asiakas noin ${Math.round(p.gap)} s välein, kärsivällisyys ${p.patience} s.</span>`;
+  showScreen('dayStart');
+}
+
+function startDay() {
+  const p = dayParams(G.day);
+  S = { t: 0, len: p.len, gap: p.gap, patience: p.patience, nextOrder: 4, orders: [], paused: false, closed: false,
+        stat: { sold: 0, missed: 0, income: 0, spend: 0, spoiled: 0, tips: 0 } };
+  $('game').classList.add('on'); buildLine(); hideScreens(); render(true);
+  banner(`Päivä ${G.day} alkaa! Ovet auki 8:00`);
+}
+
+function spend(e) { G.money -= e; S.stat.spend += e; G.total.spend += e; }
+function earn(e) { G.money += e; S.stat.income += e; G.total.income += e; }
+
+/* ---------- Pelaajan toiminnot ---------- */
+function freeBowls() { return G.bowls - G.cakes.filter(c => c.bowl).length; }
+function cakeBlock() {
+  if (freeBowls() <= 0) return 'Ei vapaita astioita';
+  for (const k in RECIPE) if (G.stock[k] < RECIPE[k]) return `${ING.find(i => i.k === k).e} loppu!`;
+  return '';
+}
+function startCake() {
+  if (!S || S.paused || cakeBlock()) return;
+  for (const k in RECIPE) G.stock[k] -= RECIPE[k];
+  G.cakes.push({ id: ++seq, stage: 'fill', tm: T.fill, bowl: true, tin: false, wait: 0, q: 0 });
+  sfx.click();
+}
+function whipBlock() { return G.stock.kerma < 1 ? '🥛 loppu!' : ''; }
+function startWhip() {
+  if (!S || S.paused || whipBlock()) return;
+  G.stock.kerma -= 1;
+  G.whips.push({ id: ++seq, stage: 'whipQ', tm: T.whip, q: ++seq, wait: 0 });
+  sfx.click();
+}
+function packSize(i) { return Math.round(i.pack * G.packMul); }
+function orderBlock(i) {
+  if (G.deliv[i.k]) return 'tulossa';
+  if (G.stock[i.k] + packSize(i) > G.cap[i.k]) return 'täynnä';
+  if (G.money < i.cost) return 'ei rahaa';
+  return '';
+}
+function orderIng(i) {
+  if (!S || S.paused || orderBlock(i)) return;
+  spend(i.cost); G.deliv[i.k] = { tm: i.time, total: i.time };
+  sfx.click();
+}
+$('bCake').onclick = startCake;
+$('bWhip').onclick = startWhip;
+
+/* ---------- Päivitys ---------- */
+function update(dt) {
+  if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) $('banner').style.display = 'none'; }
+  if (!S || S.paused) return;
+  S.t += dt;
+
+  // uudet tilaukset
+  if (S.t < S.len) {
+    S.nextOrder -= dt;
+    if (S.nextOrder <= 0) {
+      S.nextOrder = S.gap * rnd(0.6, 1.4);
+      const o = { id: ++seq, who: CUSTOMERS[Math.floor(Math.random() * CUSTOMERS.length)], left: S.patience, total: S.patience };
+      if (G.shelf > 0) { G.shelf--; sell(o); banner(`${o.who} sai kakun suoraan hyllystä!`); }
+      else { S.orders.push(o); banner(`${o.who} tilasi kakun!`); sfx.ding(); }
+    }
+  }
+
+  // toimitukset
+  for (const i of ING) {
+    const d = G.deliv[i.k]; if (!d) continue;
+    d.tm -= dt;
+    if (d.tm <= 0) { delete G.deliv[i.k]; G.stock[i.k] = Math.min(G.cap[i.k], G.stock[i.k] + packSize(i)); banner(`🚚 ${i.name} saapui varastoon`); sfx.truck(); }
+  }
+
+  // kermavaahdon härskiintyminen
+  for (const p of G.portions) p.life -= dt;
+  const spoiled = G.portions.filter(p => p.life <= 0).length;
+  if (spoiled) { G.portions = G.portions.filter(p => p.life > 0); S.stat.spoiled += spoiled; G.total.spoiled += spoiled; banner('🤢 Kermavaahto härskiintyi! Vatkaa vähemmän kerralla', 'spoil'); }
+
+  // asiakkaiden kärsivällisyys
+  for (const o of S.orders) o.left -= dt;
+  const gone = S.orders.filter(o => o.left <= 0);
+  if (gone.length) {
+    S.orders = S.orders.filter(o => o.left > 0);
+    for (const o of gone) { G.rep--; S.stat.missed++; G.total.missed++; banner(`${o.who} lähti tyhjin käsin! −★`); sfx.sad(); }
+    if (G.rep <= 0) { endGame(false); return; }
+  }
+
+  // ajastimet ja siirtymät
+  for (const c of G.cakes) {
+    if (c.stage.endsWith('Q')) { c.wait += dt; continue; }
+    c.tm -= dt;
+    if (c.tm > 0) continue;
+    if (c.stage === 'fill') toQ(c, 'mixQ');
+    else if (c.stage === 'mix') toQ(c, 'pourQ');
+    else if (c.stage === 'pour') { c.bowl = false; toQ(c, 'ovenQ'); }
+    else if (c.stage === 'bake') { toQ(c, 'coatQ'); sfx.ding(); }
+    else if (c.stage === 'coat') { c.tin = false; toQ(c, 'packQ'); }
+    else if (c.stage === 'pack') { c.stage = 'out'; cakeReady(); }
+  }
+  G.cakes = G.cakes.filter(c => c.stage !== 'out');
+  for (const w of G.whips) {
+    if (w.stage === 'whipQ') { w.wait += dt; continue; }
+    w.tm -= dt;
+    if (w.tm <= 0) { w.stage = 'out'; G.portions.push({ life: CREAM_LIFE }); }
+  }
+  G.whips = G.whips.filter(w => w.stage !== 'out');
+
+  allocate();
+
+  // ruuhkavaroitukset
+  const jam = jams();
+  if (jam.ovenQ) banner('🔥 Ruuhka uunilla! Kakkuja jonossa', 'jamOven');
+  else if (jam.coatQ) banner(G.portions.length ? '🍓 Koristeet loppu, päällystys seis!' : '🥛 Kermavaahtoa puuttuu, päällystys seis!', 'jamCoat');
+  else if (jam.pourQ) banner('🍰 Vuoat loppu! Taikina odottaa astioissa', 'jamPour');
+  else if (jam.mixQ) banner('🌀 Vatkaimet ruuhkassa', 'jamMix');
+  for (const i of ING) if (G.stock[i.k] === 0 && !G.deliv[i.k]) { banner(`${i.e} ${i.name} loppu! Tilaa lisää`, 'out' + i.k); break; }
+
+  // päivän loppu
+  if (S.t >= S.len && !S.closed) { S.closed = true; banner('Ovet kiinni 16:00. Palvele jonossa olevat asiakkaat'); }
+  if (S.closed && S.orders.length === 0) endDay();
+}
+
+function toQ(c, st) { c.stage = st; c.q = ++seq; c.wait = 0; }
+function jams() {
+  const j = {};
+  for (const c of G.cakes) if (c.stage.endsWith('Q') && c.wait > JAM_AFTER) j[c.stage] = true;
+  for (const w of G.whips) if (w.wait > JAM_AFTER) j.mixQ = true;
+  return j;
+}
+
+function allocate() {
+  // vatkaimet: taikinat ja kermat jonotusjärjestyksessä
+  let freeMix = G.mixers - G.cakes.filter(c => c.stage === 'mix').length - G.whips.filter(w => w.stage === 'whip').length;
+  const mq = [...G.cakes.filter(c => c.stage === 'mixQ'), ...G.whips.filter(w => w.stage === 'whipQ')].sort((a, b) => a.q - b.q);
+  for (const x of mq) {
+    if (freeMix <= 0) break;
+    if (x.stage === 'mixQ') { x.stage = 'mix'; x.tm = T.mix; } else { x.stage = 'whip'; x.tm = T.whip; }
+    freeMix--;
+  }
+  // vuoat
+  let freeTins = G.tins - G.cakes.filter(c => c.tin).length;
+  for (const c of byQ('pourQ')) { if (freeTins <= 0) break; c.stage = 'pour'; c.tm = T.pour; c.tin = true; freeTins--; }
+  // uuni (1 kerrallaan)
+  if (!G.cakes.some(c => c.stage === 'bake')) { const c = byQ('ovenQ')[0]; if (c) { c.stage = 'bake'; c.tm = G.turbo ? 8 : T.bake; } }
+  // päällystys (1 kerrallaan)
+  if (!G.cakes.some(c => c.stage === 'coat')) {
+    const c = byQ('coatQ')[0];
+    if (c && G.portions.length && G.stock.koristeet >= 1) {
+      G.portions.sort((a, b) => a.life - b.life); G.portions.shift(); G.stock.koristeet--;
+      c.stage = 'coat'; c.tm = T.coat;
+    }
+  }
+  // pakkaus (1 kerrallaan)
+  if (!G.cakes.some(c => c.stage === 'pack')) { const c = byQ('packQ')[0]; if (c) { c.stage = 'pack'; c.tm = T.pack; } }
+}
+function byQ(st) { return G.cakes.filter(c => c.stage === st).sort((a, b) => a.q - b.q); }
+
+function sell(o) {
+  const tip = o.left / o.total > 0.5 ? TIP : 0;
+  earn(PRICE + tip); S.stat.sold++; G.total.sold++; if (tip) S.stat.tips += tip;
+  sfx.cash();
+}
+function cakeReady() {
+  if (S.orders.length) {
+    S.orders.sort((a, b) => a.left - b.left);
+    const o = S.orders.shift(); sell(o);
+    banner(`${o.who} sai kakkunsa! +${PRICE}${o.left / o.total > 0.5 ? ' +' + TIP : ''} €`);
+  } else { G.shelf++; banner('🏪 Kakku myymälän hyllylle odottamaan ostajaa'); sfx.ding(); }
+}
+
+/* ---------- Päivän ja pelin loppu ---------- */
+function endDay() {
+  const st = S.stat; S = null; $('banner').style.display = 'none'; bannerT = 0;
+  sfx.tune(true);
+  $('game').classList.remove('on');
+  $('deTitle').textContent = `Päivä ${G.day}/${DAYS} ohi`;
+  $('deRows').innerHTML = [
+    ['Myydyt kakut', st.sold], ['Tyhjin käsin lähteneet', st.missed], ['Myynti', st.income + ' €'],
+    ['  josta tippejä', st.tips + ' €'], ['Raaka-aineostot', st.spend + ' €'], ['Härskiintynyt vaahto', st.spoiled],
+    ['Kassa', G.money + ' €'], ['Maine', '★'.repeat(G.rep) + '☆'.repeat(5 - G.rep)],
+  ].map(r => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join('');
+  if (G.day >= DAYS) { $('upgList').innerHTML = '<p class="note">Viikko on paketissa!</p>'; $('deNext').textContent = 'Katso tulos'; }
+  else { renderUpg(); $('deNext').textContent = 'Seuraava päivä'; }
+  showScreen('dayEnd');
+}
+function upgLevel(u) {
+  if (u.k === 'bowls') return G.bowls - 2;
+  if (u.k === 'tins') return G.tins - 2;
+  if (u.k === 'mixers') return G.mixers - 1;
+  return G[u.k];
+}
+function renderUpg() {
+  $('upgList').innerHTML = UPG.map((u, n) => {
+    const lv = upgLevel(u), maxed = lv >= u.max;
+    const have = u.k === 'bowls' ? ` (nyt ${G.bowls})` : u.k === 'tins' ? ` (nyt ${G.tins})` : u.k === 'mixers' ? ` (nyt ${G.mixers})` : '';
+    return `<div class="upg"><div class="t">${u.name}${have}<small>${u.desc}</small></div>` +
+      `<button data-u="${n}" ${maxed || G.money < u.cost ? 'disabled' : ''}>${maxed ? 'Hankittu' : u.cost + ' €'}</button></div>`;
+  }).join('') + `<p class="note">Kassassa ${G.money} €. Muista jättää rahaa raaka-aineisiin.</p>`;
+  for (const b of $('upgList').querySelectorAll('button[data-u]')) b.onclick = () => buy(UPG[+b.dataset.u]);
+}
+function buy(u) {
+  if (G.money < u.cost || upgLevel(u) >= u.max) return;
+  G.money -= u.cost; G.total.spend += u.cost;
+  if (u.k === 'bowls') G.bowls++; else if (u.k === 'tins') G.tins++; else if (u.k === 'mixers') G.mixers++;
+  else if (u.k === 'turbo') G.turbo = 1;
+  else if (u.k === 'store') { G.store = 1; G.packMul = 1.5; for (const i of ING) G.cap[i.k] = Math.round(i.cap * 1.5); }
+  sfx.cash(); renderUpg();
+  $('deRows').lastElementChild.previousElementSibling.querySelector('b').textContent = G.money + ' €';
+}
+$('deNext').onclick = () => {
+  if (G.day >= DAYS) endGame(true);
+  else { G.day++; showDayStart(); }
+};
+$('dsGo').onclick = () => { initAudio(); startDay(); };
+
+function esc(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function scores() { const s = store.get(K_SCORES, []); return Array.isArray(s) ? s : []; }
+function topTable(list, meIdx) {
+  if (!list.length) return '<p class="note">Ei vielä tuloksia.</p>';
+  return '<table>' + list.map((r, i) =>
+    `<tr class="${i === meIdx ? 'me' : ''}"><td>${i + 1}.</td><td>${esc(r.nick)}</td><td class="n">${r.pts}</td><td class="n">🎂${r.sold}</td><td class="n">${r.days}/${DAYS}</td></tr>`
+  ).join('') + '</table>';
+}
+function endGame(win) {
+  S = null; $('game').classList.remove('on'); $('banner').style.display = 'none';
+  const days = win ? DAYS : G.day - 1;
+  const pts = Math.max(0, G.money) + G.rep * 50 + G.total.sold * 10;
+  let list = scores(), meIdx = -1;
+  if (!TEST) {
+    const rec = { nick: store.get(K_NICK, 'Nimetön'), pts, sold: G.total.sold, days, date: Date.now() };
+    list.push(rec); list.sort((a, b) => b.pts - a.pts); list = list.slice(0, 10);
+    meIdx = list.indexOf(rec); store.set(K_SCORES, list);
+  }
+  sfx.tune(win);
+  $('oTitle').textContent = win ? 'Leipurimestari!' : 'Leipomo suljettiin';
+  $('oSub').textContent = win ? 'Selvisit koko viikon.' : `Maine meni päivänä ${G.day}: asiakkaat eivät enää tule.`;
+  $('oRows').innerHTML = [
+    ['Kassa', Math.max(0, G.money) + ' €'], ['Maine ★ × 50', G.rep * 50], ['Myydyt kakut × 10', G.total.sold * 10],
+  ].map(r => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join('');
+  $('oTotal').textContent = pts;
+  $('oPlace').textContent = TEST ? 'Testipeli ei mene listalle.' : meIdx >= 0 ? `Sijoitus top 10 -listalla: ${meIdx + 1}.` : 'Ei mahtunut top 10 -listalle tällä kertaa.';
+  $('oTop').innerHTML = topTable(list, meIdx);
+  showScreen('over');
+}
+
+/* ---------- Näkymät ---------- */
+function showScreen(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('on', s.id === id); }
+function hideScreens() { for (const s of document.querySelectorAll('.screen')) s.classList.remove('on'); }
+function showMenu() { S = null; $('game').classList.remove('on'); $('banner').style.display = 'none'; $('menuTop').innerHTML = topTable(scores(), -1); showScreen('menu'); }
+function pause(on) {
+  if (!S) return; S.paused = on;
+  if (on) showScreen('pause'); else hideScreens();
+}
+$('hPause').onclick = () => pause(true);
+$('pResume').onclick = () => pause(false);
+$('pQuit').onclick = () => { if (G) endGame(false); };
+document.addEventListener('visibilitychange', () => { if (document.hidden && S && !S.paused) pause(true); last = performance.now(); });
+
+/* ---------- Varasto-DOM (rakennetaan kerran) ---------- */
+const ingEls = {};
+$('stock').innerHTML = ING.map(i =>
+  `<div class="ing" id="ing_${i.k}"><div class="em">${i.e}</div><div class="cnt"></div><button></button><div class="del"><i></i></div></div>`).join('');
+for (const i of ING) {
+  const el = $('ing_' + i.k);
+  ingEls[i.k] = { el, cnt: el.querySelector('.cnt'), btn: el.querySelector('button'), bar: el.querySelector('.del i') };
+  ingEls[i.k].btn.onclick = () => orderIng(i);
+  ingEls[i.k].btn.setAttribute('aria-label', 'Tilaa ' + i.name);
+}
+
+/* ---------- Linja ---------- */
+function buildLine() { $('line').innerHTML = '<div class="stitle"><span>🏭 Tuotantolinja</span><span id="lineNote"></span></div><div id="rows"></div>'; }
+const pct = (c, tot) => `<b style="width:${Math.max(0, Math.min(100, 100 * (1 - c.tm / tot)))}%"></b>`;
+function slot(cls, em, bar = '', title = '') { return `<div class="slot ${cls}" title="${title}">${em}${bar}</div>`; }
+function row(label, sub, slots, extra, jam) {
+  return `<div class="row${jam ? ' jam' : ''}"><div class="lab">${label}<small>${sub}</small></div><div class="slots">${slots}${extra || ''}</div></div>`;
+}
+function renderLine() {
+  const jam = jams(), C = G.cakes;
+  // astiat
+  const bowlCakes = C.filter(c => c.bowl);
+  let s = '';
+  for (let n = 0; n < G.bowls; n++) {
+    const c = bowlCakes[n];
+    if (!c) s += slot('', '');
+    else if (c.stage === 'fill') s += slot('busy', '🥣', pct(c, T.fill), 'täytetään');
+    else if (c.stage === 'mixQ') s += slot('wait', '🥣', '', 'odottaa vatkainta');
+    else if (c.stage === 'mix') s += slot('busy', '🌀');
+    else if (c.stage === 'pourQ') s += slot('wait', '🫕', '', 'odottaa vuokaa');
+    else if (c.stage === 'pour') s += slot('busy', '🫗', pct(c, T.pour));
+  }
+  let html = row('🥣 Astiat', `${bowlCakes.length}/${G.bowls} käytössä`, s, '', jam.pourQ);
+  // vatkaimet
+  s = '';
+  const mixing = [...C.filter(c => c.stage === 'mix'), ...G.whips.filter(w => w.stage === 'whip')];
+  for (let n = 0; n < G.mixers; n++) {
+    const x = mixing[n];
+    if (!x) s += slot('', '');
+    else if (x.stage === 'mix') s += slot('busy', '🥣', pct(x, T.mix), 'taikina');
+    else s += slot('busy', '🥛', pct(x, T.whip), 'kerma');
+  }
+  const qm = C.filter(c => c.stage === 'mixQ').length, qw = G.whips.filter(w => w.stage === 'whipQ').length;
+  const mq = (qm || qw) ? `<span class="q">jonossa ${qm ? qm + '×taikina ' : ''}${qw ? qw + '×kerma' : ''}</span>` : '';
+  html += row('🌀 Vatkaimet', `${mixing.length}/${G.mixers} käytössä`, s, mq, jam.mixQ);
+  // vuoat
+  s = '';
+  const tinCakes = C.filter(c => c.tin);
+  for (let n = 0; n < G.tins; n++) {
+    const c = tinCakes[n];
+    if (!c) s += slot('', '');
+    else if (c.stage === 'pour') s += slot('busy', '🫗', pct(c, T.pour));
+    else if (c.stage === 'ovenQ') s += slot('wait', '🍰', '', 'odottaa uunia');
+    else if (c.stage === 'bake') s += slot('busy', '🔥');
+    else if (c.stage === 'coatQ') s += slot('wait', '🍞', '', 'odottaa kermaa');
+    else if (c.stage === 'coat') s += slot('busy', '🎂');
+  }
+  html += row('🍰 Vuoat', `${tinCakes.length}/${G.tins} käytössä`, s, '', false);
+  // uuni
+  const bk = C.find(c => c.stage === 'bake'), oq = C.filter(c => c.stage === 'ovenQ').length;
+  const bt = G.turbo ? 8 : T.bake;
+  html += row('🔥 Uuni', bk ? `${Math.ceil(bk.tm)} s jäljellä` : 'vapaa', slot('oven ' + (bk ? 'busy' : ''), bk ? '🍰' : '', bk ? pct(bk, bt) : ''),
+    oq ? `<span class="q">jonossa ${oq}</span>` : '', jam.ovenQ);
+  // kermavaahto
+  s = '';
+  const por = [...G.portions].sort((a, b) => a.life - b.life);
+  for (const p of por.slice(0, 6)) s += slot(p.life < 12 ? 'wait' : 'done', '🍦', `<b style="width:${100 * p.life / CREAM_LIFE}%;background:${p.life < 12 ? 'var(--bad)' : 'var(--ok)'}"></b>`);
+  if (!por.length) s = '<span class="q">ei vaahtoa</span>';
+  else if (por.length > 6) s += `<span class="q ok">+${por.length - 6}</span>`;
+  html += row('🍦 Kerma&shy;vaahto', `${por.length} annosta`, s, '', false);
+  // päällystys + pakkaus
+  const co = C.find(c => c.stage === 'coat'), cq = C.filter(c => c.stage === 'coatQ').length;
+  const pk = C.find(c => c.stage === 'pack'), pq = C.filter(c => c.stage === 'packQ').length;
+  s = slot(co ? 'busy' : '', co ? '🎂' : '', co ? pct(co, T.coat) : '', 'päällystys') + (cq ? `<span class="q">${cq} odottaa</span>` : '') +
+      '<span style="opacity:.6">→</span>' + slot(pk ? 'busy' : '', pk ? '📦' : '', pk ? pct(pk, T.pack) : '', 'pakkaus') + (pq ? `<span class="q">${pq} odottaa</span>` : '');
+  html += row('🎂 Päällystys<br>📦 Pakkaus', '', s, '', jam.coatQ);
+  $('rows').innerHTML = html;
+}
+
+function fmtClock(t, len) {
+  const m = Math.min(480, Math.floor(480 * t / len)), h = 8 + Math.floor(m / 60);
+  return `${h}:${String(m % 60).padStart(2, '0')}`;
+}
+let renderAcc = 0;
+function render(force) {
+  if (!S || !G) return;
+  $('hClock').textContent = S.closed ? 'Suljettu' : fmtClock(S.t, S.len);
+  $('hDay').textContent = `Päivä ${G.day}/${DAYS}`;
+  $('hMoney').textContent = G.money + ' €';
+  $('hRep').textContent = '★'.repeat(Math.max(0, G.rep)) + '☆'.repeat(5 - Math.max(0, G.rep));
+  // tilaukset
+  const os = [...S.orders].sort((a, b) => a.left - b.left);
+  $('orderList').innerHTML = os.length ? os.map(o =>
+    `<div class="order${o.left < 20 ? ' hurry' : ''}">${o.who}🎂<div class="tm">${Math.ceil(o.left)} s</div></div>`).join('')
+    : `<span class="empty">${S.closed ? 'Kaikki palveltu!' : 'Ei odottavia tilauksia'}</span>`;
+  $('shelf').textContent = `🏪 Hyllyssä ${G.shelf}`;
+  // varasto
+  for (const i of ING) {
+    const e = ingEls[i.k], n = G.stock[i.k], d = G.deliv[i.k], blk = orderBlock(i);
+    const need = RECIPE[i.k] || 1;
+    e.cnt.innerHTML = `${n}<small>/${G.cap[i.k]}</small>`;
+    e.el.className = 'ing' + (n < need ? ' out' : n < need * 2 ? ' low' : '');
+    e.btn.disabled = !!blk;
+    e.btn.textContent = d ? `🚚 ${Math.ceil(d.tm)} s` : blk === 'täynnä' ? 'Täynnä' : `+${packSize(i)} ${i.cost}€`;
+    e.bar.style.width = d ? (100 * (1 - d.tm / d.total)) + '%' : '0';
+  }
+  // toiminnot
+  const cb = cakeBlock(), wb = whipBlock();
+  $('bCake').disabled = !!cb; $('bCakeS').textContent = cb || `${freeBowls()} astiaa vapaana`;
+  $('bWhip').disabled = !!wb; $('bWhipS').textContent = wb || `${G.portions.length} annosta valmiina`;
+  renderLine();
+}
+
+/* ---------- Valikko ---------- */
+$('nick').value = store.get(K_NICK, '');
+$('nick').addEventListener('input', () => { $('nickErr').textContent = ''; });
+function start() {
+  const n = $('nick').value.trim();
+  if (!n) { $('nickErr').textContent = 'Anna nimimerkki ennen peliä.'; $('nick').focus(); return; }
+  store.set(K_NICK, n); $('nick').blur(); initAudio(); newGame();
+}
+$('startBtn').onclick = start;
+$('nick').addEventListener('keydown', e => { if (e.key === 'Enter') start(); });
+$('againBtn').onclick = () => { initAudio(); newGame(); };
+$('menuBtn').onclick = showMenu;
+
+/* ---------- Silmukka ---------- */
+let last = performance.now();
+const hook = window.__kakku = { scale: 1, get G() { return G; }, get S() { return S; }, startCake, startWhip, orderIng: k => orderIng(ING.find(i => i.k === k)), buy: k => buy(UPG.find(u => u.k === k)) };
+function loop(now) {
+  let dt = Math.min(0.1, (now - last) / 1000); last = now;
+  dt *= hook.scale;
+  while (dt > 0) { const step = Math.min(dt, 0.1); update(step); dt -= step; }
+  renderAcc += 1;
+  if (renderAcc % 4 === 0) render();
+  requestAnimationFrame(loop);
+}
+showMenu();
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
