@@ -1,0 +1,1314 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kakkulinja – leipomo</title>
+<meta name="claude:search" content="Kakkulinja, työpöytäversio leipomopelistä. Leipomon pohjapiirros ylhäältä: lastaussilta, varasto, kylmiö, tuotantosali, myymälä ja käytävä. Raaka-aineet tilataan tukusta, auto tuo lavat lastaussillalle ja kärry kuljettaa ne varastoon. Kakut kulkevat astiat, vatkain, vuoat, uuni, jäähdytys, päällystys ja pakkaus. Suklaa- ja marjakakut, ennakkotilaukset viedään kärryllä laiturille pakettiautoon. Kolme vaikeustasoa, numeroidut nuolet näyttävät prosessin järjestyksen ja punainen pullonkaulailmoitus kertoo, mikä linjan pysäyttää ja miten sen korjaa. Viisi päivää, top 10.">
+<style>
+  :root { --wall:#5a463a; --floor:#d9cbb6; --ink:#3a2a20; --acc:#d9822b; --ok:#2f8f5b; --bad:#c8412b; --cold:#3d8fc4; --warn:#e0a400; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:#2b2420; color:var(--ink); overflow:hidden;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-user-select:none; user-select:none; }
+  #app { position:absolute; left:0; top:0; width:1440px; height:900px; transform-origin:0 0; display:none; }
+  #app.on { display:block; }
+  /* HUD */
+  #hud { position:absolute; left:0; top:0; width:1440px; height:52px; background:#4a3428; color:#fff; display:flex; align-items:center; gap:26px; padding:0 18px; font-size:17px; font-weight:600; }
+  #hud b { font-size:22px; font-variant-numeric:tabular-nums; }
+  #hud .sp { flex:1; }
+  #hud button { background:#ffffff22; border:0; color:#fff; font-size:19px; width:40px; height:36px; border-radius:10px; cursor:pointer; }
+  #hud .rush { background:var(--bad); padding:3px 10px; border-radius:10px; font-size:14px; display:none; }
+  #hud .keys { font-size:12px; opacity:.75; font-weight:500; }
+  /* Pohjapiirros */
+  #plan { position:absolute; left:0; top:52px; width:1100px; height:848px; background:var(--floor); overflow:hidden;
+    background-image:linear-gradient(#cdbda5 1px,transparent 1px),linear-gradient(90deg,#cdbda5 1px,transparent 1px); background-size:30px 30px; }
+  .room { position:absolute; border:6px solid var(--wall); background:#f4ece0dd; }
+  .room h3 { margin:0; position:absolute; top:5px; left:10px; font-size:14px; color:var(--wall); letter-spacing:.5px; text-transform:uppercase; }
+  .door { position:absolute; height:8px; background:#f4ece0; z-index:1; }
+  .st { position:absolute; width:108px; height:156px; border-radius:12px; background:#fff; border:3px solid #a08a74; box-shadow:0 3px 0 #0002; }
+  .st .nm { position:absolute; top:4px; left:0; right:0; text-align:center; font-size:12.5px; font-weight:700; }
+  .st.busy { border-color:var(--acc); background:#fff6ea; }
+  .st.jam { border-color:var(--bad); background:#fde9e4; animation:pulse 1s infinite; }
+  .st.cold { background:#eaf4fb; border-color:#8cbcdc; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 5px #c8412b55; } }
+  .sub { position:absolute; width:108px; z-index:3; text-align:center; font-size:11px; white-space:nowrap; overflow:hidden; font-weight:600; color:#6a5240; line-height:1.2; }
+  .sub.bad { color:var(--bad); }
+  .fix { position:absolute; left:14px; top:40px; width:78px; height:78px; border:0; border-radius:12px; background:var(--bad); color:#fff; font-size:30px; cursor:pointer; z-index:6; display:none; line-height:1; }
+  .fix small { display:block; font-size:11px; font-weight:700; margin-top:3px; }
+  .fix i { position:absolute; left:0; bottom:0; height:5px; background:#fff9; border-radius:0 0 12px 12px; }
+  .tk { position:absolute; width:31px; height:31px; border-radius:8px; background:#fff; border:1.5px solid #c9b49c; display:flex; align-items:center; justify-content:center;
+    font-size:20px; transition:left .45s ease, top .45s ease, opacity .4s; z-index:4; }
+  .tk .ty { position:absolute; right:-5px; top:-6px; font-size:12px; font-style:normal; }
+  .tk b { position:absolute; left:2px; bottom:2px; height:3px; background:var(--acc); border-radius:2px; }
+  .tk .lf { position:absolute; left:2px; top:2px; height:3px; border-radius:2px; font-style:normal; }
+  .tk.tap { cursor:pointer; border-color:var(--warn); box-shadow:0 0 0 2px #e0a40066; }
+  .tk.tap:hover { transform:scale(1.12); }
+  .tk.frz { background:#e2f1fb; border-color:#8cbcdc; }
+  .tk.gone { opacity:0; }
+  .tk.big { width:56px; height:56px; font-size:32px; }
+  /* Varasto */
+  .ing { position:absolute; border-radius:10px; background:#fff; border:2px solid #c9b49c; text-align:center; cursor:pointer; }
+  .ing:hover { border-color:var(--acc); }
+  .ing .em { font-size:30px; margin-top:10px; }
+  .ing .n { font-size:18px; font-weight:800; font-variant-numeric:tabular-nums; }
+  .ing .n small { font-size:11px; font-weight:600; opacity:.7; }
+  .ing .nm { font-size:11px; font-weight:600; }
+  .ing .bar { position:absolute; left:8px; right:8px; bottom:8px; height:6px; background:#eee; border-radius:3px; overflow:hidden; }
+  .ing .bar i { display:block; height:100%; background:var(--ok); }
+  .ing.low { border-color:var(--warn); background:#fff6d6; }
+  .ing.out { border-color:var(--bad); background:#fde9e4; animation:pulse 1s infinite; }
+  /* Laituri */
+  .pal { position:absolute; width:80px; height:84px; border-radius:8px; background:#c9a46c; border:3px solid #8a6a3c; text-align:center; cursor:pointer;
+    transition:left .3s, top .3s, opacity .3s; z-index:4;
+    background-image:repeating-linear-gradient(0deg,#0000 0 18px,#8a6a3c55 18px 21px); }
+  .pal .em { font-size:28px; margin-top:6px; }
+  .pal .n { font-size:13px; font-weight:800; color:#3a2a20; }
+  .pal .lf { position:absolute; left:4px; right:4px; bottom:4px; height:6px; background:#fff8; border-radius:3px; overflow:hidden; }
+  .pal .lf i { display:block; height:100%; }
+  .pal.cold { border-color:var(--cold); }
+  .pal.sel { box-shadow:0 0 0 3px var(--acc); }
+  .slotmark { position:absolute; width:80px; height:84px; border-radius:8px; border:2px dashed #a08a74; }
+  #truck { position:absolute; left:-120px; top:62px; font-size:60px; transition:left .8s ease; z-index:5; }
+  #truck.in { left:40px; }
+  #van { position:absolute; left:44px; top:736px; font-size:50px; transition:left 1s ease-in, opacity 1s; z-index:5; transform:scaleX(-1); }
+  #van.go { left:-140px; }
+  #outList { position:absolute; left:30px; top:596px; width:182px; display:flex; flex-direction:column; gap:5px; }
+  .po { background:#fff; border:2px solid var(--cold); border-radius:8px; padding:3px 6px; font-size:12.5px; font-weight:700; display:flex; justify-content:space-between; }
+  .po.hurry { border-color:var(--bad); background:#fde9e4; }
+  .po.full { border-color:var(--ok); background:#e7f5ec; }
+  /* Kärry */
+  #cart { position:absolute; width:50px; height:50px; margin:-25px 0 0 -25px; font-size:34px; display:flex; align-items:center; justify-content:center; z-index:7;
+    background:#fff; border-radius:50%; border:3px solid var(--acc); box-shadow:0 3px 6px #0003; }
+  #cart .ld { position:absolute; left:40px; top:-12px; background:var(--wall); color:#fff; font-size:12px; font-weight:700; border-radius:8px; padding:1px 6px; white-space:nowrap; }
+  #cart .ld:empty { display:none; }
+  /* Myymälä */
+  #shelfBox { position:absolute; left:918px; top:76px; width:166px; height:112px; background:#fff; border:3px solid #a08a74; border-radius:12px; text-align:center; cursor:pointer; }
+  #shelfBox:hover { border-color:var(--acc); }
+  #shelfBox .nm { font-size:12.5px; font-weight:700; margin-top:4px; }
+  #shelfBox .c { font-size:24px; font-weight:800; margin-top:2px; font-variant-numeric:tabular-nums; }
+  #shelfBox .h { font-size:10.5px; color:#6a5240; margin-top:4px; }
+  #custs { position:absolute; left:918px; top:200px; width:166px; display:flex; flex-direction:column; gap:5px; }
+  .cu { background:#fff; border-radius:8px; padding:3px 6px 6px; font-size:22px; position:relative; display:flex; align-items:center; gap:4px; border:2px solid #e8d8c6; }
+  .cu small { font-size:12px; font-weight:700; margin-left:auto; font-variant-numeric:tabular-nums; }
+  .cu i { position:absolute; left:4px; bottom:2px; height:3px; border-radius:2px; }
+  .cu.hurry { border-color:var(--bad); }
+  #flow { position:absolute; left:0; top:0; width:1100px; height:848px; pointer-events:none; z-index:2; overflow:visible; }
+  #flow path { fill:none; stroke:var(--acc); stroke-width:6; stroke-linecap:round; }
+  #flow path.k { stroke:var(--cold); stroke-dasharray:7 6; stroke-width:4; }
+  #flow path.f { stroke:#8cbcdc; stroke-dasharray:3 5; stroke-width:3; }
+  #flow path.in { stroke:#a08a74; stroke-width:4; }
+  #flow path.run { stroke-dasharray:10 7; animation:flow .8s linear infinite; }
+  #flow path.bad { stroke:var(--bad); stroke-width:7; stroke-dasharray:none; animation:none; }
+  @keyframes flow { to { stroke-dashoffset:-17; } }
+  .stno { display:inline-block; width:17px; height:17px; border-radius:50%; background:var(--acc); color:#fff; font-size:11px; line-height:17px; text-align:center; margin-right:3px; }
+  #jamBox { position:absolute; left:250px; top:742px; width:830px; z-index:8; display:none; background:var(--bad); color:#fff; border-radius:12px; padding:7px 14px;
+    font-size:15px; font-weight:700; box-shadow:0 4px 12px #0003; }
+  #jamBox.info { background:#a8551b; }
+  #jamBox small { display:block; font-size:13px; font-weight:600; opacity:.95; margin-top:2px; }
+  .need { animation:needp 0.9s infinite !important; position:relative; }
+  @keyframes needp { 0%,100% { box-shadow:0 0 0 0 #c8412bcc; } 50% { box-shadow:0 0 0 6px #c8412b55; } }
+  .lv { display:flex; gap:8px; margin-top:4px; }
+  .lv button { flex:1; border:2px solid #c9b49c; background:#fff; border-radius:12px; padding:8px 6px; font-size:15px; font-weight:800; cursor:pointer; color:var(--ink); }
+  .lv button small { display:block; font-size:11.5px; font-weight:600; margin-top:2px; color:#6a5240; }
+  .lv button.sel { border-color:var(--acc); background:#fff3e2; box-shadow:0 0 0 2px var(--acc); }
+  #banner { position:absolute; left:550px; transform:translateX(-50%); top:62px; z-index:20; background:#2b2420ee; color:#ffd27a; font-weight:700; font-size:16px;
+    padding:8px 18px; border-radius:20px; display:none; pointer-events:none; white-space:nowrap; }
+  /* Sivupaneeli */
+  #side { position:absolute; left:1100px; top:52px; width:340px; height:848px; background:#f6efe5; border-left:4px solid var(--wall); padding:10px; display:flex; flex-direction:column; gap:8px; }
+  .card2 { background:#fff; border-radius:10px; padding:8px 10px; box-shadow:0 2px 0 #0001; }
+  .card2 h4 { margin:0 0 5px; font-size:13.5px; display:flex; justify-content:space-between; align-items:center; }
+  .card2 h4 span { font-weight:600; font-size:12px; color:#6a5240; }
+  .tr { display:flex; align-items:center; gap:6px; padding:2px 0; font-size:13px; border-bottom:1px solid #f0e6da; }
+  .tr:last-child { border-bottom:0; }
+  .tr .e { font-size:18px; width:24px; text-align:center; }
+  .tr .g { flex:1; }
+  .tr .s { font-size:11.5px; color:#6a5240; font-variant-numeric:tabular-nums; }
+  .btn { border:0; border-radius:8px; padding:5px 8px; font-size:12.5px; font-weight:700; background:var(--acc); color:#fff; cursor:pointer; white-space:nowrap; }
+  .btn:disabled { background:#d8cdbf; color:#7a6a5a; cursor:default; }
+  .btn.alt { background:var(--cold); }
+  .btn.on { background:var(--bad); }
+  #acts { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  #acts button { border:0; border-radius:10px; padding:9px 4px 7px; font-size:15px; font-weight:800; background:var(--acc); color:#fff; cursor:pointer; }
+  #acts button small { display:block; font-size:11px; font-weight:600; margin-top:2px; min-height:13px; opacity:.95; }
+  #acts button:disabled { background:#d8cdbf; color:#7a6a5a; cursor:default; }
+  #acts button kbd { font-size:10px; background:#fff3; border-radius:4px; padding:0 4px; margin-left:4px; font-family:inherit; }
+  #tasks { font-size:12px; color:#6a5240; min-height:16px; }
+  /* Näytöt */
+  .screen { position:fixed; inset:0; display:none; align-items:center; justify-content:center; padding:20px; z-index:30; overflow:auto; background:#2b2420dd; }
+  .screen.on { display:flex; }
+  .card { background:#f6efe5; color:var(--ink); border-radius:18px; padding:22px 26px; width:100%; max-width:620px; box-shadow:0 10px 40px #0008; margin:auto; }
+  .card.wide { max-width:860px; }
+  h1 { margin:0 0 6px; font-size:38px; text-align:center; }
+  h2 { margin:0 0 10px; font-size:24px; text-align:center; }
+  p { margin:6px 0; line-height:1.45; font-size:15px; }
+  .cols { display:grid; grid-template-columns:1fr 1fr; gap:4px 22px; }
+  ul.rules { margin:6px 0 10px; padding-left:18px; font-size:13.5px; line-height:1.45; }
+  label { font-size:14px; display:block; margin:10px 0 4px; font-weight:600; }
+  input { width:100%; font-size:18px; padding:10px 12px; border-radius:10px; border:2px solid #c9b49c; background:#fff; color:var(--ink); user-select:text; -webkit-user-select:text; }
+  input:focus { outline:3px solid var(--acc); }
+  button.big { width:100%; font-size:20px; font-weight:800; padding:13px; border:0; border-radius:12px; background:var(--acc); color:#fff; margin-top:12px; cursor:pointer; }
+  button.ghost { width:100%; font-size:15px; padding:9px; border:2px solid #c9b49c; border-radius:12px; background:transparent; color:var(--ink); margin-top:8px; cursor:pointer; }
+  button:focus-visible { outline:3px solid var(--acc); outline-offset:2px; }
+  .err { color:var(--bad); font-size:14px; min-height:18px; margin-top:4px; }
+  .warnbox { background:#fff3d0; border:2px solid var(--warn); border-radius:10px; padding:8px 10px; font-size:13.5px; margin:8px 0; display:none; }
+  table { width:100%; border-collapse:collapse; font-size:15px; margin-top:6px; }
+  td { padding:4px; border-bottom:1px solid #e0d2c0; }
+  td.n { text-align:right; font-variant-numeric:tabular-nums; }
+  tr.me td { background:#f9d9b4; font-weight:800; }
+  .big-score { font-size:48px; font-weight:800; text-align:center; margin:4px 0; font-variant-numeric:tabular-nums; }
+  .rows { margin:8px 0; font-size:14.5px; }
+  .rows div { display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px solid #e0d2c0; }
+  .rows b { font-variant-numeric:tabular-nums; }
+  .note { font-size:13px; opacity:.85; text-align:center; }
+  .upg { display:flex; align-items:center; gap:8px; padding:6px 0; border-bottom:1px solid #e0d2c0; font-size:14px; }
+  .upg .t { flex:1; }
+  .upg .t small { display:block; opacity:.75; font-size:12px; }
+  .upg button { border:0; border-radius:9px; padding:7px 10px; font-weight:800; font-size:14px; background:var(--acc); color:#fff; cursor:pointer; min-width:78px; }
+  .upg button:disabled { background:#d8cdbf; color:#7a6a5a; cursor:default; }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div id="hud">
+    <span>🕗 <b id="hClock">8:00</b> · <span id="hDay">Päivä 1/5</span></span>
+    <span class="rush" id="hRush">🔥 Ruuhkatunti</span>
+    <span>💶 <b id="hMoney">60 €</b></span>
+    <span id="hRep">★★★★★</span>
+    <span class="sp"></span>
+    <span class="keys">Pikanäppäimet: 1 🍫 · 2 🍓 · K kerma · P pura · V vie · välilyönti tauko</span>
+    <span>🏭 Kakkulinja</span>
+    <button id="hPause" aria-label="Tauko">⏸</button>
+    <button id="hSound" aria-label="Äänet">🔊</button>
+  </div>
+  <div id="plan"></div>
+  <div id="side">
+    <div class="card2"><h4>📋 Ennakkotilaukset <span>viedään kärryllä laiturille</span></h4><div id="preList"></div></div>
+    <div class="card2"><h4>🚛 Tukkutilaus <button class="btn" id="bPika">⚡ Pika: pois</button></h4><div id="buyList"></div></div>
+    <div class="card2"><h4>🛒 Kärry <span id="cartState">vapaa</span></h4>
+      <div style="display:flex;gap:6px;margin-bottom:4px"><button class="btn" id="bUnload" style="flex:1">📥 Pura laituri</button><button class="btn alt" id="bShip" style="flex:1">📤 Vie laiturille</button></div>
+      <div id="tasks"></div></div>
+    <div id="acts">
+      <button id="bCakeS">🍫 Suklaakakku<kbd>1</kbd><small id="bCakeSs"></small></button>
+      <button id="bCakeM">🍓 Marjakakku<kbd>2</kbd><small id="bCakeMs"></small></button>
+      <button id="bWhip">🥛 Vatkaa kermaa<kbd>K</kbd><small id="bWhipS"></small></button>
+      <button id="bSale">🏷️ Kampanja<small id="bSaleS">hylly −50 %</small></button>
+    </div>
+  </div>
+  <div id="banner"></div>
+</div>
+
+<div class="screen on" id="menu">
+  <div class="card wide">
+    <h1>🎂 Kakkulinja: leipomo</h1>
+    <p class="note">Johda koko leipomoa: lastaussilta, varasto, tuotantosali ja myymälä.</p>
+    <div class="warnbox" id="sizeWarn">Tämä versio on tehty vähintään 13 tuuman näytölle. Ikkunasi on pieni, joten peli näkyy pienennettynä. Suurenna ikkunaa tai käytä koko näyttöä (F11).</div>
+    <div class="cols">
+      <ul class="rules">
+        <li>Asiakkaat tilaavat myymälässä <b>🍫 suklaakakkuja</b> tai <b>🍓 marjakakkuja</b>. Jokaisella on rajattu kärsivällisyys.</li>
+        <li><b>Aloita kakku</b> (näppäimet 1 ja 2): astiaan 🍬1 🌾2 🥚3. Kakku kulkee itse: vatkain → vuoka → uuni → <b>jäähdytys</b> → päällystys → pakkaus → myymälä.</li>
+        <li><b>Jäähdytys:</b> uunista tullut kakku tarvitsee paikan jäähdytystelineeltä. Jos teline on täynnä, kakku jää uuniin ja uuni seisoo.</li>
+        <li><b>🥛 Vatkaa kermaa</b> (K): yksi kerma = vaahto yhteen kakkuun. Päällystys vie vaahdon ja 🍫 koristeen tai 🍓 marjat. Pakkaus vie 📦 laatikon.</li>
+        <li>Uunia odottava taikina lässähtää 40 s:ssa ja vaahto härskiintyy 45 s:ssa. <b>Klikkaa</b> niitä, niin ne siirtyvät <b>❄️ kylmäkaappiin</b>.</li>
+        <li><b>⚠️ Pullonkaula:</b> jos linja jumittaa, punainen ilmoitus kertoo syyn ja korjauksen, jumittava asema ja nuoli muuttuvat punaisiksi ja korjaava nappi vilkkuu.</li>
+        <li><b>🔧</b> Uuni tai vatkain voi hajota. Se korjaantuu 30 s:ssa, tai klikkaa 🔧 ja maksa 25 €.</li>
+      </ul>
+      <ul class="rules">
+        <li><b>🚛 Tukkutilaus:</b> auto tuo raaka-aineet lavoina <b>lastaussillalle</b>. ⚡ Pikatoimitus on nopeampi mutta maksaa 8 € lisää.</li>
+        <li><b>🛒 Kärry</b> vie lavat laiturilta varastoon (P tai klikkaa lavaa). Vasta varastossa olevia aineita voi käyttää. Kylmätuotteet (🥚🥛🍓) pilaantuvat laiturilla 40 s:ssa.</li>
+        <li>Laiturilla on rajallisesti tilaa. Jos se on täynnä, auto ei pääse purkamaan.</li>
+        <li><b>📋 Ennakkotilaukset</b> lähtevät pakettiautolla laiturilta tiettyyn aikaan. Vie kakut myymälän hyllyltä laiturille kärryllä (V tai klikkaa hyllyä). Vajaa tilaus vie tähden.</li>
+        <li><b>🔥 Ruuhkatunti</b> noin klo 11.30–13. Illalla hyllyyn jääneet kakut menevät hukkaan, joten myy ne <b>🏷️ kampanjalla</b> −50 %.</li>
+        <li>Kakku 40 € (+10 € tippi nopeasta palvelusta), ennakkotilaus 45 €/kakku. Tyhjin käsin lähtenyt asiakas vie tähden. 5 päivää.</li>
+      </ul>
+    </div>
+    <label>Vaikeustaso</label>
+    <div class="lv" id="lvSel">
+      <button data-lv="helppo">🙂 Helppo<small>Asiakkaita harvemmin, enemmän aikaa</small></button>
+      <button data-lv="normaali">😊 Normaali<small>Tasapainoinen</small></button>
+      <button data-lv="vaikea">🔥 Vaikea<small>Alkuperäiset asetukset</small></button>
+    </div>
+    <label for="nick">Nimimerkki</label>
+    <input id="nick" maxlength="16" autocomplete="nickname" placeholder="esim. Leipuri">
+    <div class="err" id="nickErr"></div>
+    <button class="big" id="startBtn">Avaa leipomo</button>
+    <button class="ghost" id="soundBtn">Äänet: päällä</button>
+    <h2 style="margin-top:16px" id="topH">Top 10</h2>
+    <div id="menuTop"></div>
+  </div>
+</div>
+
+<div class="screen" id="dayStart">
+  <div class="card">
+    <h2 id="dsTitle">Päivä 1</h2>
+    <p id="dsText"></p>
+    <button class="big" id="dsGo">Avaa ovet</button>
+  </div>
+</div>
+
+<div class="screen" id="dayEnd">
+  <div class="card wide">
+    <h2 id="deTitle">Päivä ohi</h2>
+    <div class="cols"><div class="rows" id="deRows"></div><div id="upgList"></div></div>
+    <button class="big" id="deNext">Seuraava päivä</button>
+  </div>
+</div>
+
+<div class="screen" id="pause">
+  <div class="card">
+    <h2>Tauko</h2>
+    <button class="big" id="pResume">Jatka</button>
+    <button class="ghost" id="pQuit">Lopeta peli</button>
+  </div>
+</div>
+
+<div class="screen" id="over">
+  <div class="card">
+    <h2 id="oTitle">Peli päättyi</h2>
+    <p class="note" id="oSub"></p>
+    <div class="rows" id="oRows"></div>
+    <div class="big-score" id="oTotal">0</div>
+    <p class="note">pisteet</p>
+    <p class="note" id="oPlace"></p>
+    <div id="oTop"></div>
+    <button class="big" id="againBtn">Uusi peli</button>
+    <button class="ghost" id="menuBtn">Valikkoon</button>
+  </div>
+</div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const K_SCORES = 'kakkulinja-leipomo.scores.v1', K_NICK = 'kakkulinja-leipomo.nick', K_SOUND = 'kakkulinja-leipomo.sound';
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+const rnd = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const hashDay = location.hash.match(/paiva(\d)/);
+const FAST = /nopea/.test(location.hash);
+const TEST = !!hashDay || FAST || /bot/.test(location.hash);
+
+/* ---------- Säännöt ja luvut ---------- */
+const DAYS = 5;
+const PRICE = 40, TIP = 10, PRE_PRICE = 45;
+const T = { fill: 3, mix: 6, pour: 2, bake: 12, cool: 8, whip: 5, coat: 4, pack: 3 };
+const FIX_COST = 25, BREAK_TIME = 30, WASTE = { cake: 10, batter: 5, cream: 2, pallet: 6 };
+const CREAM_LIFE = 45, BATTER_LIFE = 40, FRIDGE_LIFE = 180, DOCK_COLD = 40;
+const PIKA_COST = 8, PIKA_MUL = 0.4;
+const JAM_AFTER = 8;
+const ING = [
+  { k: 'sokeri',   e: '🍬', name: 'Sokeri',    pack: 5,  cost: 6,  time: 16, cap: 10, start: 5,  cold: 0 },
+  { k: 'jauhot',   e: '🌾', name: 'Jauhot',    pack: 8,  cost: 6,  time: 14, cap: 16, start: 10, cold: 0 },
+  { k: 'suklaa',   e: '🍫', name: 'Suklaa',    pack: 6,  cost: 10, time: 20, cap: 12, start: 4,  cold: 0 },
+  { k: 'laatikot', e: '📦', name: 'Laatikot',  pack: 10, cost: 5,  time: 14, cap: 20, start: 8,  cold: 0 },
+  { k: 'munat',    e: '🥚', name: 'Munat',     pack: 12, cost: 9,  time: 12, cap: 24, start: 15, cold: 1 },
+  { k: 'kerma',    e: '🥛', name: 'Kerma',     pack: 4,  cost: 8,  time: 18, cap: 8,  start: 4,  cold: 1 },
+  { k: 'marjat',   e: '🍓', name: 'Marjat',    pack: 6,  cost: 11, time: 20, cap: 12, start: 4,  cold: 1 },
+];
+const INGK = Object.fromEntries(ING.map(i => [i.k, i]));
+const RECIPE = { sokeri: 1, jauhot: 2, munat: 3 };
+const TYPES = { s: { e: '🍫', name: 'suklaakakku', top: 'suklaa' }, m: { e: '🍓', name: 'marjakakku', top: 'marjat' } };
+const UPG = [
+  { k: 'bowls',  name: '🥣 Uusi astia',            desc: 'Useampi kakku voi olla tekeillä.', cost: 30, max: 5 },
+  { k: 'tins',   name: '🫗 Uusi kakkuvuoka',       desc: 'Useampi taikina voi odottaa uunia.', cost: 25, max: 5 },
+  { k: 'mixers', name: '🌀 Uusi vatkainkone',      desc: 'Taikina ja kerma eivät jonota toisiaan.', cost: 60, max: 2 },
+  { k: 'racks',  name: '🌬️ Jäähdytysteline',       desc: '+2 paikkaa jäähdytykseen. Uuni ei jumitu.', cost: 30, max: 2 },
+  { k: 'fridge', name: '❄️ Isompi kylmäkaappi',    desc: '+2 paikkaa taikinalle ja vaahdolle.', cost: 35, max: 2 },
+  { k: 'turbo',  name: '🔥 Kiertoilmauuni',        desc: 'Paistoaika 12 s → 8 s.', cost: 90, max: 1 },
+  { k: 'truck',  name: '🛻 Sähkötrukki',           desc: 'Kärry 70 % nopeampi, kantaa 3 lavaa tai 6 kakkua.', cost: 70, max: 1 },
+  { k: 'dock',   name: '🚚 Leveämpi laituri',      desc: 'Laiturille mahtuu 6 lavaa (nyt 4).', cost: 30, max: 1 },
+  { k: 'store',  name: '📦 Isompi varasto',        desc: 'Varaston koko ja toimituserät ×1,5.', cost: 40, max: 1 },
+];
+const CUSTOMERS = ['👩', '👨', '👵', '👴', '🧑', '👧', '👦', '🧔', '👩‍🦰', '👨‍🦱'];
+const PRE_WHO = ['Hotelli', 'Koulu', 'Kahvila', 'Päiväkoti', 'Häät', 'Toimisto', 'Seurakunta', 'Synttärit'];
+const LEVELS = {
+  helppo:   { name: 'Helppo',   gap: 1.45, pat: 1.35, pres: [1, 1, 1, 2, 2], preMax: d => Math.min(4, 1 + d), brk: d => d >= 3 ? 1 : 0, money: 100, lead: 20 },
+  normaali: { name: 'Normaali', gap: 1.2,  pat: 1.15, pres: [1, 1, 2, 2, 2], preMax: d => Math.min(5, 2 + d), brk: d => d >= 4 ? 2 : d >= 2 ? 1 : 0, money: 80, lead: 10 },
+  vaikea:   { name: 'Vaikea',   gap: 1,    pat: 1,    pres: [1, 1, 2, 2, 3], preMax: d => Math.min(5, 2 + d), brk: d => d >= 4 ? 2 : d >= 2 ? 1 : 0, money: 60, lead: 0 },
+};
+const K_LEVEL = 'kakkulinja-leipomo.level';
+let level = (m => m ? m[1] : null)(location.hash.match(/(helppo|normaali|vaikea)/)) || store.get(K_LEVEL, 'normaali');
+if (!LEVELS[level]) level = 'normaali';
+function dayParams(d) {
+  const L = LEVELS[level];
+  return { len: FAST ? 70 : 180, gap: (26 - 2.5 * (d - 1)) * L.gap, patience: Math.round((95 - 4 * (d - 1)) * L.pat), pres: L.pres[d - 1], preMax: L.preMax(d), brk: L.brk(d), lead: L.lead };
+}
+
+/* ---------- Pohjapiirroksen paikat ---------- */
+const C1 = 504, C2 = 642, C3 = 780, R1 = 76, R2 = 252, R3 = 428;
+const ST = {
+  bowls:  { x: C1, y: R1, no: 1, nm: '🥣 Astiat' },
+  mixer:  { x: C2, y: R1, no: 2, nm: '🌀 Vatkain' },
+  tins:   { x: C3, y: R1, no: 3, nm: '🫗 Vuoat' },
+  oven:   { x: C3, y: R2, no: 4, nm: '🔥 Uuni' },
+  rack:   { x: C2, y: R2, no: 5, nm: '🌬️ Jäähdytys' },
+  cream:  { x: C1, y: R2, nm: '🍦 Kerma&shy;vaahto' },
+  fridge: { x: C1, y: R3, nm: '❄️ Kylmä&shy;kaappi' },
+  coat:   { x: C2, y: R3, no: 6, nm: '🎂 Päällystys' },
+  pack:   { x: C3, y: R3, no: 7, nm: '📦 Pakkaus' },
+};
+// virtausnuolet: id, polku, luokka, jonon nimi joka punaistaa
+const FLOW = [
+  ['in', 'M470,150 H498', 'in'],
+  ['a1', 'M600,150 H636', '', 'mixQ'],
+  ['a2', 'M738,150 H774', '', 'pourQ'],
+  ['a3', 'M834,229 V250', '', 'ovenQ'],
+  ['a4', 'M792,330 H756', '', 'coolQ'],
+  ['a5', 'M716,405 V426', '', 'coatQ'],
+  ['ak', 'M668,233 V242 H570 V241', 'k', 'cream'],
+  ['a6', 'M558,409 V418 H666 V417', 'k', 'cream'],
+  ['fr', 'M530,413 V423', 'f'],
+  ['a7', 'M738,506 H774', '', 'packQ'],
+  ['a8', 'M876,506 H912', ''],
+];
+const CY = 712;                                 // käytävän keskilinja
+const NODE = { dockIn: { x: 120, y: 482 }, dockOut: { x: 120, y: 556 }, store: { x: 357, y: 650 }, shop: { x: 1000, y: 650 }, park: { x: 660, y: CY } };
+const SHOP_PT = { x: 990, y: 120 };
+function dockSlot(i) { return { x: 36 + (i % 2) * 88, y: 168 + Math.floor(i / 2) * 96 }; }
+function storeTile(i) {
+  const ing = ING[i];
+  if (!ing.cold) { const n = ING.filter(x => !x.cold).indexOf(ing); return { x: 248 + (n % 2) * 116, y: 72 + Math.floor(n / 2) * 160, w: 104, h: 148 }; }
+  const n = ING.filter(x => x.cold).indexOf(ing); return { x: 244 + n * 80, y: 440, w: 72, h: 156 };
+}
+
+/* ---------- Äänet ---------- */
+let AC = null, soundOn = store.get(K_SOUND, true);
+function initAudio() {
+  if (AC) { if (AC.state === 'suspended') AC.resume(); return; }
+  try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch { AC = null; }
+}
+function tone(f, type, dur, peak, delay = 0) {
+  if (!AC || !soundOn) return; const t = AC.currentTime + delay, o = AC.createOscillator(), g = AC.createGain();
+  o.type = type; o.frequency.value = f; o.connect(g); g.connect(AC.destination);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.01 + dur);
+  o.start(t); o.stop(t + dur + 0.05);
+}
+const sfx = {
+  click() { tone(660, 'triangle', 0.08, 0.08); },
+  cash() { tone(1318, 'sine', 0.12, 0.12); tone(1760, 'sine', 0.25, 0.12, 0.09); },
+  ding() { tone(1046, 'sine', 0.3, 0.12); },
+  truck() { tone(196, 'square', 0.15, 0.05); tone(247, 'square', 0.2, 0.05, 0.15); },
+  beep() { tone(880, 'square', 0.06, 0.04); },
+  sad() { tone(330, 'triangle', 0.25, 0.14); tone(247, 'triangle', 0.4, 0.14, 0.2); },
+  tune(ok) { (ok ? [523, 659, 784, 1046] : [392, 330, 262]).forEach((f, i) => tone(f, 'triangle', 0.3, 0.16, i * 0.13)); },
+};
+function syncSound() { $('soundBtn').textContent = 'Äänet: ' + (soundOn ? 'päällä' : 'pois'); $('hSound').textContent = soundOn ? '🔊' : '🔇'; }
+function toggleSound() { soundOn = !soundOn; store.set(K_SOUND, soundOn); syncSound(); if (soundOn) initAudio(); }
+$('soundBtn').onclick = toggleSound; $('hSound').onclick = toggleSound; syncSound();
+
+/* ---------- Banneri ---------- */
+let bannerT = 0, bannerSeen = {};
+function banner(txt, key, secs = 2.8) {
+  const now = performance.now();
+  if (key && bannerSeen[key] && now - bannerSeen[key] < 9000) return;
+  if (key) bannerSeen[key] = now;
+  $('banner').textContent = txt; $('banner').style.display = 'block'; bannerT = secs;
+}
+
+/* ---------- Pelitila ---------- */
+let G = null, S = null, seq = 0, pika = false;
+
+function newGame() {
+  const stock = {}, cap = {};
+  for (const i of ING) { stock[i.k] = i.start; cap[i.k] = i.cap; }
+  G = { day: hashDay ? +hashDay[1] : 1, money: LEVELS[level].money, level, rep: 5, stock, cap, packMul: 1,
+        bowls: 2, tins: 2, mixers: 1, racks: 2, turbo: 0, store: 0, fridgeLv: 0, truck: 0, dockCap: 4, tips: {},
+        cakes: [], whips: [], portions: [], shelf: { s: 0, m: 0 }, res: { s: 0, m: 0 },
+        total: { sold: 0, missed: 0, income: 0, spend: 0, spoiled: 0 } };
+  if (hashDay) G.money = LEVELS[level].money + 60 * (G.day - 1);
+  showDayStart();
+}
+
+function showDayStart() {
+  const p = dayParams(G.day);
+  $('dsTitle').textContent = `Päivä ${G.day}/${DAYS} · ${LEVELS[G.level].name}`;
+  const txt = [
+    'Rauhallinen aloitus. Aloita kakku heti. Tilaa tukusta ajoissa ja muista purkaa lavat laiturilta varastoon kärryllä.',
+    'Asiakkaita tulee tiheämmin. Vatkaa kermaa ennen kuin kakku on jäähtynyt, ja pidä kärry liikkeellä.',
+    'Kiireinen päivä. Uuni on linjan pullonkaula. Jos jäähdytysteline täyttyy, uuni pysähtyy.',
+    'Ruuhkapäivä! Kylmätuotteet pilaantuvat laiturilla. Pura ne ensin.',
+    'Viimeinen ja kiireisin päivä. Näytä, kuka johtaa leipomoa!',
+  ][G.day - 1];
+  $('dsText').innerHTML = `${txt}<br><br><span class="note">Asiakkaita keskimäärin ${Math.round(p.gap)} s välein, mutta satunnaisesti. Kärsivällisyys noin ${p.patience} s. Ennakkotilauksia tänään ${p.pres}, kooltaan 2–${Math.max(2, p.preMax)} kakkua.</span>`;
+  showScreen('dayStart');
+}
+
+function startDay() {
+  const p = dayParams(G.day);
+  const preT = [];
+  for (let n = 0; n < p.pres; n++) preT.push(rnd(8, Math.max(10, p.len - 110)));
+  const brT = [];
+  for (let n = 0; n < p.brk; n++) brT.push(rnd(15, p.len - 25));
+  S = { lead: p.lead, broken: [], brT: brT.sort((a, b) => a - b), t: 0, len: p.len, gap: p.gap, patience: p.patience, preMax: p.preMax, nextOrder: 4,
+        orders: [], pres: [], preT: preT.sort((a, b) => a - b), paused: false, closed: false,
+        deliv: [], dock: [], tasks: [], truckT: 0, vanT: 0,
+        cart: { x: NODE.park.x, y: NODE.park.y, steps: [], load: [], ships: [], task: null, wait: 0 },
+        stat: { sold: 0, missed: 0, income: 0, spend: 0, spoiled: 0, spoiledB: 0, spoiledP: 0, tips: 0, preOk: 0, preAll: 0, sale: 0, waste: 0, wasteCakes: 0, fixes: 0 } };
+  $('app').classList.add('on'); buildPlan(); hideScreens(); fit(); render(true);
+  banner(`Päivä ${G.day} alkaa! Ovet auki 8:00`);
+}
+
+function rush() { return S && S.t / S.len > 0.44 && S.t / S.len < 0.62; }
+function shelfN() { return G.shelf.s + G.shelf.m; }
+function sale() {
+  if (!S || S.paused || shelfN() < 1) return;
+  const n = shelfN(); G.shelf = { s: 0, m: 0 };
+  earn(n * PRICE / 2); S.stat.sold += n; S.stat.sale += n; G.total.sold += n;
+  banner(`🏷️ Kampanja! ${n} kakkua myytiin −50 %: +${n * PRICE / 2} €`); sfx.cash();
+}
+function spend(e) { G.money -= e; S.stat.spend += e; G.total.spend += e; }
+function earn(e) { G.money += e; S.stat.income += e; G.total.income += e; }
+
+/* ---------- Pelaajan toiminnot ---------- */
+function freeBowls() { return G.bowls - G.cakes.filter(c => c.bowl).length; }
+function cakeBlock() {
+  if (freeBowls() <= 0) return 'Ei vapaita astioita';
+  for (const k in RECIPE) if (G.stock[k] < RECIPE[k]) return `${INGK[k].e} loppu varastosta!`;
+  return '';
+}
+function startCake(type) {
+  if (!S || S.paused || cakeBlock()) return;
+  for (const k in RECIPE) G.stock[k] -= RECIPE[k];
+  G.cakes.push({ id: ++seq, type, stage: 'fill', tm: T.fill, bowl: true, tin: false, wait: 0, q: 0 });
+  sfx.click();
+}
+function whipBlock() { return G.stock.kerma < 1 ? '🥛 loppu varastosta!' : ''; }
+function startWhip() {
+  if (!S || S.paused || whipBlock()) return;
+  G.stock.kerma -= 1;
+  G.whips.push({ id: ++seq, stage: 'whipQ', tm: T.whip, q: ++seq, wait: 0 });
+  sfx.click();
+}
+function packSize(i) { return Math.round(i.pack * G.packMul); }
+function incoming(k) {   // tulossa, laiturilla tai kärryssä
+  return S.deliv.filter(d => d.k === k).length + S.dock.filter(p => p.k === k).length + S.cart.load.filter(p => p.k === k).length;
+}
+function orderBlock(i) {
+  if (S.deliv.some(d => d.k === i.k)) return 'tulossa';
+  if (G.stock[i.k] + (incoming(i.k) + 1) * packSize(i) > G.cap[i.k]) return 'täynnä';
+  if (G.money < i.cost + (pika ? PIKA_COST : 0)) return 'ei rahaa';
+  return '';
+}
+function orderIng(i) {
+  if (!S || S.paused || orderBlock(i)) return;
+  const t = pika ? Math.max(4, i.time * PIKA_MUL) : i.time;
+  spend(i.cost + (pika ? PIKA_COST : 0));
+  S.deliv.push({ id: ++seq, k: i.k, tm: t, total: t, pika });
+  sfx.click();
+}
+function fridgeCap() { return 3 + 2 * G.fridgeLv; }
+function fridgeUsed() { return G.cakes.filter(c => c.fridge).length + G.portions.filter(p => p.fridge).length; }
+function rackUsed() { return G.cakes.filter(c => c.stage === 'cool' || c.stage === 'coatQ').length; }
+function cartCap() { return G.truck ? { pal: 3, cake: 6 } : { pal: 2, cake: 4 }; }
+function cartSpeed() { return G.truck ? 300 : 175; }
+
+function addTask(type) {
+  if (!S || S.paused) return;
+  if (S.tasks.length >= 4) { banner('Kärryn tehtäväjono on täynnä (4)'); return; }
+  if (type === 'unload' && !S.dock.length && !S.deliv.length) { banner('Laiturilla ei ole lavoja'); return; }
+  if (type === 'ship' && !S.pres.some(pr => pr.ready + pr.coming < pr.size)) { banner('Ei avoimia ennakkotilauksia'); return; }
+  S.tasks.push({ type }); sfx.click();
+}
+
+function tap(a, id) {
+  if (!S || S.paused) return;
+  if (a === 'tin' || a === 'cream') {
+    const x = a === 'tin' ? G.cakes.find(c => c.id === id && c.stage === 'ovenQ' && !c.fridge) : G.portions.find(p => p.id === id && !p.fridge);
+    if (!x) return;
+    if (fridgeUsed() >= fridgeCap()) { banner('❄️ Kylmäkaappi on täynnä'); return; }
+    x.fridge = true; x.flife = FRIDGE_LIFE; G.tips[a] = 1; sfx.click();
+  } else if (a === 'fcake') {
+    const c = G.cakes.find(c => c.id === id && c.fridge); if (!c) return;
+    c.fridge = false; c.prio = true; sfx.click(); banner('🍰 Taikina kylmäkaapista uuniin seuraavaksi');
+  } else if (a === 'fcream') {
+    const p = G.portions.find(p => p.id === id && p.fridge); if (!p) return;
+    p.fridge = false; p.prio = true; sfx.click(); banner('🍦 Vaahto kylmäkaapista päällystykseen seuraavaksi');
+  } else if (a === 'fix') {
+    const b = S.broken.find(x => x.id === id); if (!b || b.paid) return;
+    if (G.money < FIX_COST) { banner('Ei rahaa pikakorjaukseen, odota korjaajaa'); return; }
+    spend(FIX_COST); S.stat.fixes++; b.paid = true; b.tm = Math.min(b.tm, 3); banner(`🔧 Pikakorjaus tilattu (${FIX_COST} €)`); sfx.click();
+  } else if (a === 'pal' || a === 'unload') addTask('unload');
+  else if (a === 'ship') addTask('ship');
+  else if (a === 'buy') orderIng(INGK[id]);
+}
+
+/* ---------- Kärry ---------- */
+function goSteps(to) {
+  const c = S.cart, pts = [];
+  if (Math.abs(c.y - CY) > 2 && Math.abs(c.x - to.x) > 2) pts.push({ x: c.x, y: CY });
+  if (Math.abs(to.y - CY) > 2 && Math.abs(c.x - to.x) > 2) pts.push({ x: to.x, y: CY });
+  pts.push(to);
+  return pts.map(p => ({ to: p }));
+}
+function beginTask(t) {
+  const c = S.cart; c.task = t;
+  if (t.type === 'unload') {
+    c.steps = [...goSteps(NODE.dockIn), { wait: 1, fn: loadPallets }];
+  } else {
+    c.steps = [...goSteps(NODE.shop), { wait: 1, fn: loadCakes }];
+  }
+}
+function loadPallets() {
+  const c = S.cart, cap = cartCap().pal;
+  if (!S.dock.length) {
+    if (S.deliv.length) { c.steps = [{ wait: 1, fn: loadPallets }]; c.waiting = true; return; }   // odotetaan autoa
+    banner('Laiturilla ei ollut lavoja'); c.steps = []; return;
+  }
+  c.waiting = false;
+  S.dock.sort((a, b) => (b.cold ? 1 : 0) - (a.cold ? 1 : 0) || a.life - b.life || a.id - b.id);
+  c.load = S.dock.splice(0, cap);
+  sfx.beep();
+  c.steps = [...goStepsFrom(NODE.dockIn, NODE.store), { wait: 1, fn: unloadPallets }];
+}
+function goStepsFrom(from, to) {
+  const pts = [];
+  if (Math.abs(from.x - to.x) > 2) { pts.push({ x: from.x, y: CY }); pts.push({ x: to.x, y: CY }); }
+  pts.push(to); return pts.map(p => ({ to: p }));
+}
+function unloadPallets() {
+  const c = S.cart; const got = [];
+  for (const p of c.load) {
+    const i = INGK[p.k]; G.stock[p.k] = Math.min(G.cap[p.k], G.stock[p.k] + p.n); got.push(i.e);
+  }
+  if (got.length) banner(`📦 Varastoon: ${got.join(' ')}`); sfx.truck();
+  c.load = []; c.steps = [];
+}
+function loadCakes() {
+  const c = S.cart; let room = cartCap().cake; c.ships = [];
+  for (const pr of S.pres.filter(p => !p.done).sort((a, b) => a.due - b.due)) {
+    const r = Math.min(pr.res, room); pr.res -= r; G.res[pr.type] -= r; room -= r;
+    const need = pr.size - pr.ready - pr.coming - r - pr.res;
+    const f = Math.max(0, Math.min(need, room, G.shelf[pr.type])); G.shelf[pr.type] -= f; room -= f;
+    const n = r + f;
+    if (n > 0) { pr.coming += n; c.ships.push({ pr, n }); }
+    if (room <= 0) break;
+  }
+  if (!c.ships.length) { banner('Hyllyssä ei ole sopivia kakkuja ennakkotilauksiin'); c.steps = []; return; }
+  sfx.beep();
+  c.steps = [...goStepsFrom(NODE.shop, NODE.dockOut), { wait: 1, fn: unloadCakes }];
+}
+function unloadCakes() {
+  const c = S.cart;
+  for (const sh of c.ships) {
+    sh.pr.coming -= sh.n;
+    if (sh.pr.done) { G.shelf[sh.pr.type] += sh.n; banner('Auto oli jo lähtenyt! Kakut palautettiin myymälään'); }
+    else { sh.pr.ready += sh.n; banner(`📋 ${sh.pr.who}: ${sh.pr.ready}/${sh.pr.size} kakkua laiturilla`); }
+  }
+  sfx.ding(); c.ships = []; c.steps = [];
+}
+function updateCart(dt) {
+  const c = S.cart;
+  if (!c.steps.length) {
+    c.task = null;
+    if (S.tasks.length) beginTask(S.tasks.shift());
+    else return;
+  }
+  let move = cartSpeed() * dt;
+  while (c.steps.length && move > 0) {
+    const s = c.steps[0];
+    if (s.to) {
+      const dx = s.to.x - c.x, dy = s.to.y - c.y, d = Math.hypot(dx, dy);
+      if (d <= move) { c.x = s.to.x; c.y = s.to.y; move -= d; c.steps.shift(); }
+      else { c.x += dx / d * move; c.y += dy / d * move; move = 0; }
+    } else {
+      s.wait -= dt; move = 0;
+      if (s.wait <= 0) { c.steps.shift(); s.fn(); }
+    }
+  }
+}
+
+/* ---------- Päivitys ---------- */
+function update(dt) {
+  if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) $('banner').style.display = 'none'; }
+  if (!S || S.paused) return;
+  S.t += dt;
+  if (S.truckT > 0) S.truckT -= dt;
+  if (S.vanT > 0) S.vanT -= dt;
+
+  // uudet asiakkaat
+  if (S.t < S.len) {
+    S.nextOrder -= dt;
+    if (S.nextOrder <= 0) {
+      S.nextOrder = Math.max(3, -Math.log(1 - Math.random()) * S.gap * (rush() ? 0.7 : 1));
+      const group = Math.random() < 0.18 ? 2 + (Math.random() < 0.3 ? 1 : 0) : 1;
+      if (group > 1) S.nextOrder += S.gap * 0.5 * (group - 1);
+      for (let g = 0; g < group; g++) {
+        const pat = Math.round(S.patience * rnd(0.75, 1.25));
+        const o = { id: ++seq, who: pick(CUSTOMERS), type: Math.random() < 0.5 ? 's' : 'm', left: pat, total: pat };
+        if (G.shelf[o.type] > 0) { G.shelf[o.type]--; sell(o); banner(`${o.who} sai ${TYPES[o.type].e} ${TYPES[o.type].name}n suoraan hyllystä!`); }
+        else { S.orders.push(o); banner(group > 1 ? `Ryhmä! ${group} asiakasta tilasi kakun` : `${o.who} tilasi ${TYPES[o.type].e} ${TYPES[o.type].name}n`); sfx.ding(); }
+      }
+    }
+    if (S.preT.length && S.t >= S.preT[0]) {
+      S.preT.shift();
+      const size = Math.floor(rnd(2, Math.max(2, S.preMax) + 1)), lead = rnd(75, 100) + S.lead;
+      const pr = { id: ++seq, who: pick(PRE_WHO), type: Math.random() < 0.5 ? 's' : 'm', size, ready: 0, coming: 0, res: 0, due: S.t + lead, lead };
+      S.pres.push(pr); S.stat.preAll++;
+      banner(`📋 ${pr.who}: ${size} × ${TYPES[pr.type].e} lähtee laiturilta klo ${fmtClock(pr.due, S.len)}`, null, 4.5); sfx.ding();
+    }
+  }
+
+  // laiterikot
+  if (S.brT.length && S.t >= S.brT[0]) {
+    S.brT.shift();
+    const mixOk = G.mixers - S.broken.filter(x => x.what === 'mixer').length;
+    const what = S.broken.some(x => x.what === 'oven') || (Math.random() < 0.5 && mixOk > 0) ? 'mixer' : 'oven';
+    if (what === 'oven' || mixOk > 0) {
+      S.broken.push({ id: ++seq, what, tm: BREAK_TIME, total: BREAK_TIME });
+      if (what === 'mixer') {
+        const act = [...G.cakes.filter(c => c.stage === 'mix'), ...G.whips.filter(w => w.stage === 'whip')].filter(x => !x.frozen);
+        if (act.length > mixOk - 1 && act.length) act[act.length - 1].frozen = true;
+      }
+      banner(what === 'oven' ? `🔧 Uuni hajosi! Klikkaa 🔧 (${FIX_COST} €) tai odota ${BREAK_TIME} s` : `🔧 Vatkain hajosi! Klikkaa 🔧 (${FIX_COST} €) tai odota ${BREAK_TIME} s`, null, 4); sfx.sad();
+    }
+  }
+  for (const b of S.broken) {
+    b.tm -= dt;
+    if (b.tm <= 0) { b.done = true; banner(b.what === 'oven' ? '✅ Uuni korjattu' : '✅ Vatkain korjattu'); if (b.what === 'mixer') { for (const x of [...G.cakes, ...G.whips]) if (x.frozen) { x.frozen = false; break; } } }
+  }
+  S.broken = S.broken.filter(b => !b.done);
+  if (rush() && !S.rushSaid) { S.rushSaid = true; banner('🔥 Ruuhkatunti alkaa! Asiakkaita tulee tiheään', null, 3.5); }
+  if (S.t > S.len * 0.85 && shelfN() > 0 && !S.saleTip && !S.pres.length) { S.saleTip = true; banner('Iltapäivä: hyllyyn jäävät kakut menevät illalla hukkaan. 🏷️ Kampanja?', null, 4); }
+
+  // ennakkotilausten lähtö
+  for (const pr of S.pres) {
+    if (S.t < pr.due) continue;
+    pr.done = true; S.vanT = 2.5;
+    if (pr.res) { G.shelf[pr.type] += pr.res; G.res[pr.type] -= pr.res; pr.res = 0; }
+    earn(pr.ready * PRE_PRICE); S.stat.sold += pr.ready; G.total.sold += pr.ready;
+    if (pr.ready >= pr.size) { S.stat.preOk++; banner(`🚐 ${pr.who}: ${pr.size} kakkua lähti ajallaan! +${pr.size * PRE_PRICE} €`); sfx.cash(); }
+    else { G.rep--; S.stat.missed++; G.total.missed++; banner(`🚐 ${pr.who}: tilauksesta puuttui ${pr.size - pr.ready} kakkua! −★`, null, 3.5); sfx.sad(); }
+  }
+  S.pres = S.pres.filter(pr => !pr.done);
+  if (G.rep <= 0) { endGame(false); return; }
+
+  // tukkutoimitukset laiturille
+  for (const d of S.deliv) {
+    d.tm -= dt;
+    if (d.tm > 0) continue;
+    if (S.dock.length >= G.dockCap) { banner('🚛 Laituri täynnä! Auto odottaa, pura lavoja', 'dockFull'); continue; }
+    const i = INGK[d.k];
+    S.dock.push({ id: ++seq, k: d.k, n: packSize(i), cold: i.cold, life: i.cold ? DOCK_COLD : 999 });
+    d.done = true; S.truckT = 2.2; sfx.truck();
+    banner(`🚛 ${i.e} ${i.name} saapui laiturille. Pura kärryllä (P)`, null, 2.5);
+  }
+  S.deliv = S.deliv.filter(d => !d.done);
+  for (const p of S.dock) if (p.cold) p.life -= dt;
+  const bad = S.dock.filter(p => p.life <= 0);
+  if (bad.length) {
+    S.dock = S.dock.filter(p => p.life > 0);
+    S.stat.spoiledP += bad.length; S.stat.waste += bad.length * WASTE.pallet;
+    banner(`🤢 ${bad.map(p => INGK[p.k].e).join(' ')} pilaantui laiturilla! Pura kylmätuotteet nopeasti`, null, 3.5); sfx.sad();
+  }
+  if (S.dock.some(p => p.cold && p.life < 20) && !S.tasks.length && !S.cart.task) banner('Kylmätuotteet lämpenevät laiturilla! Pura ne (P)', 'coldDock');
+
+  updateCart(dt);
+
+  // kermavaahto
+  for (const p of G.portions) { if (p.fridge) p.flife -= dt; else p.life -= dt; }
+  if (!G.tips.cream && G.portions.some(p => !p.fridge && p.life < 18)) banner('Vinkki: klikkaa kermavaahtoa, niin se siirtyy ❄️ kylmäkaappiin', 'tipCream', 3.5);
+  const spoiled = G.portions.filter(p => p.life <= 0 || p.flife <= 0).length;
+  if (spoiled) { G.portions = G.portions.filter(p => p.life > 0 && !(p.flife <= 0)); S.stat.spoiled += spoiled; G.total.spoiled += spoiled; S.stat.waste += spoiled * WASTE.cream; banner('🤢 Kermavaahto härskiintyi! Vatkaa vähemmän kerralla', 'spoil'); }
+
+  // asiakkaat
+  for (const o of S.orders) o.left -= dt;
+  const gone = S.orders.filter(o => o.left <= 0);
+  if (gone.length) {
+    S.orders = S.orders.filter(o => o.left > 0);
+    for (const o of gone) { G.rep--; S.stat.missed++; G.total.missed++; banner(`${o.who} lähti tyhjin käsin! −★`); sfx.sad(); }
+    if (G.rep <= 0) { endGame(false); return; }
+  }
+
+  // linjan ajastimet
+  for (const c of G.cakes) {
+    if (c.stage === 'ovenQ') {
+      if (c.fridge) c.flife -= dt; else c.life -= dt;
+      if (c.life <= 0 || c.flife <= 0) {
+        c.stage = 'out'; c.tin = false; c.fridge = false; c.lost = true; S.stat.spoiledB++; G.total.spoiled++; S.stat.waste += WASTE.batter;
+        banner('🫠 Taikina lässähti odottaessaan! Käytä kylmäkaappia', null, 3); sfx.sad(); continue;
+      }
+      if (!G.tips.tin && !c.fridge && c.life < 22) banner('Vinkki: klikkaa uunia odottavaa taikinaa, niin se siirtyy ❄️ kylmäkaappiin', 'tipTin', 3.5);
+    }
+    if (c.stage.endsWith('Q')) { c.wait += dt; continue; }
+    if (c.frozen || (c.stage === 'bake' && S.broken.some(b => b.what === 'oven'))) continue;
+    c.tm -= dt;
+    if (c.tm > 0) continue;
+    if (c.stage === 'fill') toQ(c, 'mixQ');
+    else if (c.stage === 'mix') toQ(c, 'pourQ');
+    else if (c.stage === 'pour') { c.bowl = false; toQ(c, 'ovenQ'); c.life = BATTER_LIFE; }
+    else if (c.stage === 'bake') { toQ(c, 'coolQ'); sfx.ding(); }
+    else if (c.stage === 'cool') toQ(c, 'coatQ');
+    else if (c.stage === 'coat') toQ(c, 'packQ');
+    else if (c.stage === 'pack') { c.stage = 'out'; cakeReady(c); }
+  }
+  G.cakes = G.cakes.filter(c => c.stage !== 'out');
+  for (const w of G.whips) {
+    if (w.stage === 'whipQ') { w.wait += dt; continue; }
+    if (w.frozen) continue;
+    w.tm -= dt;
+    if (w.tm <= 0) { w.stage = 'out'; G.portions.push({ id: ++seq, life: CREAM_LIFE, fridge: false }); }
+  }
+  G.whips = G.whips.filter(w => w.stage !== 'out');
+
+  allocate();
+
+  const jam = jams();
+  if (jam.coolQ) banner('🌬️ Jäähdytysteline täynnä! Uuni seisoo', 'jamCool');
+  else if (jam.ovenQ) banner('🔥 Ruuhka uunilla! Taikinaa jonossa', 'jamOven');
+  else if (jam.coatQ) banner(coatReason() + ' Päällystys seis!', 'jamCoat');
+  else if (jam.pourQ) banner('🫗 Vuoat loppu! Taikina odottaa astioissa', 'jamPour');
+  else if (jam.mixQ) banner('🌀 Vatkaimet ruuhkassa', 'jamMix');
+  else if (jam.packQ) banner('📦 Laatikot loppu! Tilaa laatikoita', 'jamPack');
+  for (const i of ING) if (G.stock[i.k] === 0 && !incoming(i.k)) { banner(`${i.e} ${i.name} loppu! Tilaa tukusta`, 'out' + i.k); break; }
+
+  if (S.t >= S.len && !S.closed) { S.closed = true; banner('Ovet kiinni 16:00. Palvele jonossa olevat asiakkaat'); }
+  if (S.closed && S.orders.length === 0 && S.pres.length === 0) endDay();
+}
+
+function toQ(c, st) { c.stage = st; c.q = ++seq; c.wait = 0; }
+function jams() {
+  const j = {};
+  for (const c of G.cakes) if (c.stage.endsWith('Q') && c.wait > JAM_AFTER) j[c.stage] = true;
+  for (const w of G.whips) if (w.wait > JAM_AFTER) j.mixQ = true;
+  return j;
+}
+function coatReason() {
+  if (!G.portions.length) return '🥛 Kermavaahtoa ei ole.';
+  const q = byQ('coatQ')[0]; if (q && G.stock[TYPES[q.type].top] < 1) return `${TYPES[q.type].e} ${INGK[TYPES[q.type].top].name} loppu.`;
+  return '';
+}
+
+function allocate() {
+  let freeMix = G.mixers - S.broken.filter(b => b.what === 'mixer').length - G.cakes.filter(c => c.stage === 'mix' && !c.frozen).length - G.whips.filter(w => w.stage === 'whip' && !w.frozen).length;
+  const mq = [...G.cakes.filter(c => c.stage === 'mixQ'), ...G.whips.filter(w => w.stage === 'whipQ')].sort((a, b) => a.q - b.q);
+  for (const x of mq) {
+    if (freeMix <= 0) break;
+    if (x.stage === 'mixQ') { x.stage = 'mix'; x.tm = T.mix; } else { x.stage = 'whip'; x.tm = T.whip; }
+    freeMix--;
+  }
+  let freeTins = G.tins - G.cakes.filter(c => c.tin).length;
+  for (const c of byQ('pourQ')) { if (freeTins <= 0) break; c.stage = 'pour'; c.tm = T.pour; c.tin = true; freeTins--; }
+  // jäähdytys: uunista telineelle, vuoka vapautuu
+  let freeRack = G.racks - rackUsed();
+  for (const c of byQ('coolQ')) { if (freeRack <= 0) break; c.stage = 'cool'; c.tm = T.cool; c.tin = false; freeRack--; }
+  // uuni (1 kerrallaan, jäähtymätön kakku tukkii)
+  if (!G.cakes.some(c => c.stage === 'bake' || c.stage === 'coolQ') && !S.broken.some(b => b.what === 'oven')) {
+    const c = byQ('ovenQ').sort((a, b) => (b.prio ? 1 : 0) - (a.prio ? 1 : 0) || (a.fridge ? 1 : 0) - (b.fridge ? 1 : 0) || a.q - b.q)[0];
+    if (c) { c.stage = 'bake'; c.tm = G.turbo ? 8 : T.bake; c.fridge = false; c.prio = false; }
+  }
+  // päällystys (1 kerrallaan)
+  if (!G.cakes.some(c => c.stage === 'coat') && G.portions.length) {
+    const c = byQ('coatQ').find(c => G.stock[TYPES[c.type].top] >= 1);
+    if (c) {
+      G.portions.sort((a, b) => (b.prio ? 1 : 0) - (a.prio ? 1 : 0) || (a.fridge ? 1 : 0) - (b.fridge ? 1 : 0) || (a.fridge ? a.flife - b.flife : a.life - b.life));
+      G.portions.shift();
+      G.stock[TYPES[c.type].top]--;
+      c.stage = 'coat'; c.tm = T.coat;
+    }
+  }
+  // pakkaus
+  if (!G.cakes.some(c => c.stage === 'pack')) { const c = byQ('packQ')[0]; if (c && G.stock.laatikot >= 1) { G.stock.laatikot--; c.stage = 'pack'; c.tm = T.pack; } }
+}
+function byQ(st) { return G.cakes.filter(c => c.stage === st).sort((a, b) => a.q - b.q); }
+
+function sell(o) {
+  const tip = o.left / o.total > 0.5 ? TIP : 0;
+  earn(PRICE + tip); S.stat.sold++; G.total.sold++; if (tip) S.stat.tips += tip;
+  sfx.cash();
+}
+function cakeReady(c) {
+  const o = S.orders.filter(o => o.type === c.type).sort((a, b) => a.left - b.left)[0];
+  const pr = S.pres.filter(p => p.type === c.type && p.ready + p.coming + p.res < p.size).sort((a, b) => a.due - b.due)[0];
+  if (pr && (!o || pr.due - S.t < o.left + 10)) {
+    pr.res++; G.res[c.type]++; sfx.ding();
+    banner(`📋 ${TYPES[c.type].e} varattu: ${pr.who}. Vie laiturille (V)`, 'resTip');
+  } else if (o) {
+    S.orders = S.orders.filter(x => x !== o); sell(o);
+    banner(`${o.who} sai ${TYPES[c.type].e} kakkunsa! +${PRICE}${o.left / o.total > 0.5 ? ' +' + TIP : ''} €`);
+  } else {
+    G.shelf[c.type]++; sfx.ding();
+  }
+}
+
+/* ---------- Päivän ja pelin loppu ---------- */
+function endDay() {
+  const st = S.stat;
+  st.wasteCakes = shelfN(); st.waste += shelfN() * WASTE.cake; G.shelf = { s: 0, m: 0 };
+  const nb = G.cakes.filter(c => c.stage === 'ovenQ').length, np = G.portions.length;
+  st.spoiledB += nb; st.spoiled += np; st.waste += nb * WASTE.batter + np * WASTE.cream;
+  G.cakes = G.cakes.filter(c => c.stage !== 'ovenQ'); G.portions = [];
+  for (const c of G.cakes) c.frozen = false; for (const w of G.whips) w.frozen = false;
+  // illalla henkilökunta purkaa laiturin ja kärryn, keskeneräiset toimitukset tulevat perille
+  let night = 0;
+  for (const p of [...S.dock, ...S.cart.load]) { G.stock[p.k] = Math.min(G.cap[p.k], G.stock[p.k] + p.n); night++; }
+  for (const d of S.deliv) { const i = INGK[d.k]; G.stock[d.k] = Math.min(G.cap[d.k], G.stock[d.k] + packSize(i)); night++; }
+  S = null; $('banner').style.display = 'none'; bannerT = 0;
+  sfx.tune(true);
+  $('app').classList.remove('on');
+  $('deTitle').textContent = `Päivä ${G.day}/${DAYS} ohi`;
+  $('deRows').innerHTML = [
+    ['Myydyt kakut', st.sold], ['Tyhjin käsin lähteneet', st.missed], ['Myynti', st.income + ' €'],
+    ['– josta tippejä', st.tips + ' €'], ['Ostot ja korjaukset', st.spend + ' €'], ['Ennakkotilaukset ajallaan', `${st.preOk}/${st.preAll}`],
+    ['Kampanjassa myydyt', st.sale], ['Pikakorjaukset', st.fixes], ['Illalla purettu lavoja', night],
+    ['🗑️ Hukka yhteensä', st.waste + ' €'], ['– hyllyyn jääneet kakut', st.wasteCakes], ['– härskiintynyt vaahto', st.spoiled],
+    ['– lässähtänyt taikina', st.spoiledB], ['– laiturilla pilaantuneet lavat', st.spoiledP],
+    ['Kassa', G.money + ' €'], ['Maine', '★'.repeat(G.rep) + '☆'.repeat(5 - G.rep)],
+  ].map(r => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join('');
+  if (G.day >= DAYS) { $('upgList').innerHTML = '<p class="note">Viikko on paketissa!</p>'; $('deNext').textContent = 'Katso tulos'; }
+  else { renderUpg(); $('deNext').textContent = 'Seuraava päivä'; }
+  showScreen('dayEnd');
+}
+function upgLevel(u) {
+  return { bowls: G.bowls - 2, tins: G.tins - 2, mixers: G.mixers - 1, racks: (G.racks - 2) / 2, fridge: G.fridgeLv, dock: (G.dockCap - 4) / 2 }[u.k] ?? G[u.k];
+}
+function renderUpg() {
+  $('upgList').innerHTML = '<h2 style="font-size:18px">Hankinnat</h2>' + UPG.map((u, n) => {
+    const lv = upgLevel(u), maxed = lv >= u.max;
+    const have = { bowls: G.bowls, tins: G.tins, mixers: G.mixers, racks: G.racks, fridge: fridgeCap() }[u.k];
+    return `<div class="upg"><div class="t">${u.name}${have !== undefined ? ` (nyt ${have})` : ''}<small>${u.desc}</small></div>` +
+      `<button data-u="${n}" ${maxed || G.money < u.cost ? 'disabled' : ''}>${maxed ? 'Hankittu' : u.cost + ' €'}</button></div>`;
+  }).join('') + `<p class="note">Kassassa ${G.money} €. Jätä rahaa raaka-aineisiin.</p>`;
+  for (const b of $('upgList').querySelectorAll('button[data-u]')) b.onclick = () => buy(UPG[+b.dataset.u]);
+}
+function buy(u) {
+  if (G.money < u.cost || upgLevel(u) >= u.max) return;
+  G.money -= u.cost; G.total.spend += u.cost;
+  if (u.k === 'bowls') G.bowls++; else if (u.k === 'tins') G.tins++; else if (u.k === 'mixers') G.mixers++;
+  else if (u.k === 'racks') G.racks += 2; else if (u.k === 'turbo') G.turbo = 1; else if (u.k === 'truck') G.truck = 1;
+  else if (u.k === 'dock') G.dockCap = 6; else if (u.k === 'fridge') G.fridgeLv++;
+  else if (u.k === 'store') { G.store = 1; G.packMul = 1.5; for (const i of ING) G.cap[i.k] = Math.round(i.cap * 1.5); }
+  sfx.cash(); renderUpg();
+  const rows = $('deRows').children; rows[rows.length - 2].querySelector('b').textContent = G.money + ' €';
+}
+$('deNext').onclick = () => { if (G.day >= DAYS) endGame(true); else { G.day++; showDayStart(); } };
+$('dsGo').onclick = () => { initAudio(); startDay(); };
+
+function esc(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function allScores() { const s = store.get(K_SCORES, []); return Array.isArray(s) ? s : []; }
+function scores(lv) { return allScores().filter(r => (r.level || 'vaikea') === lv); }
+function topTable(list, meIdx) {
+  if (!list.length) return '<p class="note">Ei vielä tuloksia.</p>';
+  return '<table>' + list.map((r, i) =>
+    `<tr class="${i === meIdx ? 'me' : ''}"><td>${i + 1}.</td><td>${esc(r.nick)}</td><td class="n">${r.pts}</td><td class="n">🎂${r.sold}</td><td class="n">${r.days}/${DAYS}</td></tr>`
+  ).join('') + '</table>';
+}
+function endGame(win) {
+  S = null; $('app').classList.remove('on'); $('banner').style.display = 'none';
+  const days = win ? DAYS : G.day - 1;
+  const pts = Math.max(0, G.money) + G.rep * 50 + G.total.sold * 10;
+  let list = scores(G.level), meIdx = -1;
+  if (!TEST) {
+    const rec = { nick: store.get(K_NICK, 'Nimetön'), pts, sold: G.total.sold, days, level: G.level, date: Date.now() };
+    list = scores(G.level); list.push(rec); list.sort((a, b) => b.pts - a.pts); list = list.slice(0, 10);
+    meIdx = list.indexOf(rec); store.set(K_SCORES, [...allScores().filter(r => (r.level || 'vaikea') !== G.level), ...list]);
+  }
+  hook.result = { win, pts, day: G.day, sold: G.total.sold, money: G.money, rep: G.rep };
+  sfx.tune(win);
+  $('oTitle').textContent = (win ? 'Leipurimestari!' : 'Leipomo suljettiin') + ` (${LEVELS[G.level].name})`;
+  $('oSub').textContent = win ? 'Selvisit koko viikon.' : `Maine meni päivänä ${G.day}: asiakkaat eivät enää tule.`;
+  $('oRows').innerHTML = [['Kassa', Math.max(0, G.money) + ' €'], ['Maine ★ × 50', G.rep * 50], ['Myydyt kakut × 10', G.total.sold * 10]]
+    .map(r => `<div><span>${r[0]}</span><b>${r[1]}</b></div>`).join('');
+  $('oTotal').textContent = pts;
+  $('oPlace').textContent = TEST ? 'Testipeli ei mene listalle.' : meIdx >= 0 ? `Sijoitus top 10 -listalla: ${meIdx + 1}.` : 'Ei mahtunut top 10 -listalle tällä kertaa.';
+  $('oTop').innerHTML = topTable(list, meIdx);
+  showScreen('over');
+}
+
+/* ---------- Näkymät ---------- */
+function showScreen(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('on', s.id === id); }
+function hideScreens() { for (const s of document.querySelectorAll('.screen')) s.classList.remove('on'); }
+function showMenu() {
+  S = null; $('app').classList.remove('on'); $('banner').style.display = 'none';
+  syncLevel();
+  $('sizeWarn').style.display = innerWidth < 1200 || innerHeight < 720 ? 'block' : 'none';
+  showScreen('menu');
+}
+function pause(on) { if (!S) return; S.paused = on; if (on) showScreen('pause'); else hideScreens(); }
+$('hPause').onclick = () => pause(true);
+$('pResume').onclick = () => pause(false);
+$('pQuit').onclick = () => { if (G) endGame(false); };
+document.addEventListener('visibilitychange', () => { if (document.hidden && S && !S.paused) pause(true); last = performance.now(); });
+function fit() {
+  const s = Math.min(innerWidth / 1440, innerHeight / 900);
+  const a = $('app'); a.style.transform = `scale(${s})`;
+  a.style.left = Math.max(0, (innerWidth - 1440 * s) / 2) + 'px'; a.style.top = Math.max(0, (innerHeight - 900 * s) / 2) + 'px';
+}
+addEventListener('resize', fit);
+
+/* ---------- Pohjapiirroksen rakentaminen ---------- */
+const room = (x, y, w, h, t, bg) => `<div class="room" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px${bg ? ';background:' + bg : ''}"><h3>${t}</h3></div>`;
+const hline = (x, y, w) => `<div class="flowline" style="left:${x}px;top:${y}px;width:${w}px;border-top-width:4px"></div>`;
+const vline = (x, y, h) => `<div class="flowline" style="left:${x}px;top:${y}px;height:${h}px;border-left-width:4px"></div>`;
+let tokEls = {}, palEls = {};
+function buildPlan() {
+  let h = '';
+  h += room(20, 40, 200, 760, '🚚 Lastaussilta', '#e3dccfdd');
+  h += room(232, 40, 250, 360, '📦 Varasto');
+  h += room(232, 410, 250, 200, '❄️ Kylmiö', '#dfeef6dd');
+  h += room(494, 40, 400, 570, '🏭 Tuotantosali');
+  h += room(906, 40, 190, 570, '🏪 Myymälä', '#fbeef2dd');
+  h += room(232, 622, 864, 178, '🛒 Käytävä', '#ece4d6dd');
+  // ovet
+  h += `<div class="door" style="left:322px;top:604px;width:70px"></div><div class="door" style="left:965px;top:604px;width:70px"></div>`;
+  h += `<div class="door" style="left:214px;top:690px;width:24px;height:50px"></div>`;
+  h += `<div class="door" style="left:620px;top:604px;width:60px"></div>`;
+  // virtausnuolet
+  h += `<svg id="flow" viewBox="0 0 1100 848"><defs>` +
+    [['mo', '#d9822b'], ['mb', '#c8412b'], ['mk', '#3d8fc4'], ['mi', '#a08a74'], ['mf', '#8cbcdc']].map(([id, c]) =>
+      `<marker id="${id}" viewBox="0 0 10 10" refX="3" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${c}" stroke="none"/></marker>`).join('') +
+    `</defs>` + FLOW.map(f => `<path id="fl_${f[0]}" d="${f[1]}" class="${f[2]}"/>`).join('') + `</svg>`;
+  // laiturin lavapaikat
+  for (let i = 0; i < 6; i++) { const p = dockSlot(i); h += `<div class="slotmark" id="dslot${i}" style="left:${p.x}px;top:${p.y}px"></div>`; }
+  h += `<div style="position:absolute;left:30px;top:142px;font-size:11.5px;font-weight:700;color:#6a5240" id="dockLbl">Lavapaikat</div>`;
+  h += `<div style="position:absolute;left:30px;top:574px;font-size:11.5px;font-weight:700;color:#6a5240">📤 Lähtevät ennakkotilaukset</div>`;
+  h += `<div id="outList"></div><div id="truck">🚛</div><div id="van">🚐</div>`;
+  // varasto
+  ING.forEach((i, n) => { const t = storeTile(n);
+    h += `<div class="ing" data-a="buy" data-id="${i.k}" id="ing_${i.k}" title="Klikkaa: tilaa tukusta" style="left:${t.x}px;top:${t.y}px;width:${t.w}px;height:${t.h}px"><div class="em">${i.e}</div><div class="n"></div><div class="nm">${i.name}</div><div class="bar"><i></i></div></div>`; });
+  // asemat
+  for (const k in ST) { const s = ST[k];
+    h += `<div class="st${k === 'fridge' ? ' cold' : ''}" id="st_${k}" style="left:${s.x}px;top:${s.y}px"><div class="nm">${s.no ? `<span class="stno">${s.no}</span>` : ''}${s.nm}</div><button class="fix" id="fix_${k}" data-a="fix">🔧<small>${FIX_COST} €</small><i></i></button></div>`;
+    h += `<div class="sub" id="sub_${k}" style="left:${s.x}px;top:${s.y + 138}px"></div>`; }
+  h += `<div id="jamBox"></div>`;
+  // myymälä
+  h += `<div id="shelfBox" data-a="ship" title="Klikkaa: vie kakkuja ennakkotilaukseen"><div class="nm">🎂 Hylly</div><div class="c" id="shelfC"></div><div class="h">klikkaa: vie 📋 laiturille</div></div><div id="custs"></div>`;
+  h += `<div style="position:absolute;left:960px;top:586px;font-size:11px;font-weight:700;color:#6a5240">⬇ asiakasovi</div>`;
+  h += `<div style="position:absolute;left:380px;top:634px;width:700px;text-align:right;font-size:12px;color:#7a5a40;font-style:italic">Klikkaa lavaa tai hyllyä: kärry hakee. Keltareunaiset voi klikata ❄️ kylmäkaappiin.</div>`;
+  h += `<div id="cart">🛒<span class="ld"></span></div>`;
+  $('plan').innerHTML = h;
+  tokEls = {}; palEls = {};
+}
+
+/* ---------- Piirto ---------- */
+function setPos(el, x, y) { const l = x + 'px', t = y + 'px'; if (el.style.left !== l) el.style.left = l; if (el.style.top !== t) el.style.top = t; }
+function setTxt(el, s) { if (el._t !== s) { el._t = s; el.innerHTML = s; } }
+function setCls(el, s) { if (el.className !== s) el.className = s; }
+function cell(st, i, big) {
+  const s = ST[st];
+  if (big) return { x: s.x + 26 + (i ? 18 : 0), y: s.y + 44 + (i ? 18 : 0) };
+  const n = Math.min(i, 8); return { x: s.x + 5 + (n % 3) * 33, y: s.y + 28 + Math.floor(n / 3) * 35 };
+}
+function cakeLoc(c) {
+  switch (c.stage) {
+    case 'fill': case 'mixQ': case 'pourQ': return 'bowls';
+    case 'mix': return 'mixer';
+    case 'pour': return 'tins';
+    case 'ovenQ': return c.fridge ? 'fridge' : 'tins';
+    case 'bake': case 'coolQ': return 'oven';
+    case 'cool': case 'coatQ': return 'rack';
+    case 'coat': return 'coat';
+    default: return 'pack';
+  }
+}
+const pctBar = (tm, tot) => `<b style="width:${Math.max(0, Math.min(30, 30 * (1 - tm / tot)))}px"></b>`;
+const lifeBar = (v, max, warn) => `<i class="lf" style="width:${Math.max(0, 30 * v / max)}px;background:${v < warn ? 'var(--bad)' : 'var(--ok)'}"></i>`;
+
+/* ---------- Pullonkaula-analyysi ---------- */
+let DIAG = { list: [], st: new Set(), hi: new Set(), arrows: new Set() }, hiOld = [];
+function diag() {
+  const D = { list: [], st: new Set(), hi: new Set(), arrows: new Set() }, C = G.cakes;
+  const wait = st => Math.max(0, ...C.filter(c => c.stage === st).map(c => c.wait));
+  const add = (sev, msg, fix, st = [], hi = [], ar = []) => { D.list.push({ sev, msg, fix }); st.forEach(x => D.st.add(x)); hi.forEach(x => D.hi.add(x)); ar.forEach(x => D.arrows.add(x)); };
+  const source = k => {
+    const i = INGK[k], d = S.deliv.find(x => x.k === k);
+    if (S.dock.some(p => p.k === k)) return [`${i.e}-lava odottaa laiturilla: pura se kärryllä (P)`, ['bUnload', 'ing_' + k, ...S.dock.filter(p => p.k === k).map(p => 'pal_' + p.id)]];
+    if (S.cart.load.some(p => p.k === k)) return [`Kärry tuo ${i.e} varastoon`, ['ing_' + k]];
+    if (d) return [`${i.e} on tulossa tukusta (${Math.ceil(d.tm)} s)${pika ? '' : '. ⚡ Pika nopeuttaa seuraavia'}`, ['ing_' + k]];
+    return [`Tilaa ${i.e} ${i.name.toLowerCase()} tukusta`, ['buy_' + i.k, 'ing_' + k]];
+  };
+  const ob = S.broken.find(b => b.what === 'oven'), mb = S.broken.find(b => b.what === 'mixer');
+  let coatJam = false;
+  if (wait('packQ') > 3 && G.stock.laatikot < 1) { const [f, h] = source('laatikot'); add(2, '📦 Laatikot loppu: pakkaus on pysähtynyt', f, ['pack'], h, ['a7']); }
+  if (wait('coatQ') > 3 && !C.some(c => c.stage === 'coat')) {
+    coatJam = true;
+    if (!G.portions.length) {
+      if (G.whips.length) add(2, '🍦 Kermavaahto puuttuu: päällystys odottaa vatkainta', 'Vaahto on vatkaimessa tulossa. Vatkaa jatkossa ajoissa (K)', ['coat', 'mixer'], [], ['ak', 'a6']);
+      else if (G.stock.kerma >= 1) add(2, '🍦 Kermavaahto puuttuu: päällystys on pysähtynyt', 'Vatkaa kermaa (K)', ['coat', 'cream'], ['bWhip'], ['ak', 'a6', 'a5']);
+      else { const [f, h] = source('kerma'); add(2, '🥛 Kerma loppu: vaahtoa ei voi tehdä, päällystys seis', f, ['coat', 'cream'], h, ['ak', 'a6', 'a5']); }
+    } else {
+      const q = byQ('coatQ')[0], k = TYPES[q.type].top, [f, h] = source(k);
+      add(2, `${INGK[k].e} ${INGK[k].name} loppu: ${TYPES[q.type].name} ei pääse päällystykseen`, f, ['coat'], h, ['a5']);
+    }
+  }
+  if (C.some(c => c.stage === 'coolQ' && c.wait > 1.5))
+    add(2, '🌬️ Jäähdytysteline täynnä: uuni ei pääse tyhjenemään', coatJam ? 'Syy on päällystyksessä, korjaa se ensin. Illalla voit ostaa lisää telineitä.' : 'Odota hetki. Illalla voit ostaa lisää jäähdytystelineitä.', ['rack', 'oven'], [], ['a4']);
+  if (ob) add(2, '🔧 Uuni on rikki', ob.paid ? 'Korjaaja on tulossa' : `Klikkaa 🔧 uunissa (${FIX_COST} €) tai odota ${Math.ceil(ob.tm)} s`, ['oven'], ['fix_oven'], ['a3']);
+  if (mb) add(2, '🔧 Vatkain on rikki', mb.paid ? 'Korjaaja on tulossa' : `Klikkaa 🔧 vatkaimessa (${FIX_COST} €) tai odota ${Math.ceil(mb.tm)} s`, ['mixer'], ['fix_mixer'], ['a1']);
+  const oq = C.filter(c => c.stage === 'ovenQ' && !c.fridge), low = oq.some(c => c.life < 15);
+  if (low) add(2, '🫠 Uunia odottava taikina on lässähtämässä', 'Klikkaa keltareunaista 🍰-taikinaa, niin se siirtyy ❄️ kylmäkaappiin', ['tins'], [], ['a3']);
+  else if (oq.length >= 2) add(1, `🔥 Uuni on linjan pullonkaula: ${oq.length} taikinaa jonossa`, 'Älä aloita uusia kakkuja ennen kuin uuni vapautuu. Kylmäkaappi auttaa odottamaan.', ['oven'], [], ['a3']);
+  if (wait('pourQ') > 3) add(1, '🫗 Vuoat loppu: taikina odottaa astiassa', 'Uuni ei vedä enempää. Illalla voit ostaa vuokia.', ['tins', 'bowls'], [], ['a2']);
+  if (!mb && wait('mixQ') > 4) add(1, '🌀 Vatkain on ruuhkassa', 'Vatkaa kermaa vain tarpeeseen. Illalla voit ostaa toisen vatkaimen.', ['mixer'], [], ['a1']);
+  // kysyntä ilman tuotantoa
+  for (const t of ['s', 'm']) {
+    const urgentCust = S.orders.filter(o => o.type === t).sort((a, b) => a.left - b.left)[0];
+    const prNeed = S.pres.filter(p => p.type === t).reduce((a, p) => a + p.size - p.ready - p.coming - p.res, 0);
+    const need = S.orders.filter(o => o.type === t).length + prNeed - G.shelf[t] - C.filter(c => c.type === t).length;
+    if (need <= 0) continue;
+    const cb = cakeBlock(), who = urgentCust ? urgentCust.who : '📋';
+    if (cb && cb !== 'Ei vapaita astioita') {
+      const k = Object.keys(RECIPE).find(k => G.stock[k] < RECIPE[k]), [f, h] = source(k);
+      add(2, `${INGK[k].e} ${INGK[k].name} loppu varastosta: uutta kakkua ei voi aloittaa`, f, ['bowls'], h, ['in']); break;
+    }
+    if (!cb) add(1, `${who} odottaa ${TYPES[t].e} ${TYPES[t].name}a, eikä sitä ole tarpeeksi tekeillä`, `Aloita ${TYPES[t].name} (${t === 's' ? 1 : 2})`, [], [t === 's' ? 'bCakeS' : 'bCakeM'], []);
+  }
+  if (S.pres.some(p => p.res > 0 && p.due - S.t < 45) && !S.tasks.some(x => x.type === 'ship') && !(S.cart.task && S.cart.task.type === 'ship'))
+    add(2, '📋 Ennakkotilauksen kakut ovat vielä hyllyssä', 'Vie ne laiturille kärryllä (V tai klikkaa hyllyä)', [], ['bShip', 'shelfBox'], []);
+  if (S.dock.some(p => p.cold && p.life < 18) && !S.tasks.length && !(S.cart.task && S.cart.task.type === 'unload'))
+    add(2, '🥶 Kylmälava lämpenee laiturilla', 'Pura laituri kärryllä (P)', [], ['bUnload', ...S.dock.filter(p => p.cold).map(p => 'pal_' + p.id)], []);
+  D.list.sort((a, b) => b.sev - a.sev);
+  return D;
+}
+function renderDiag() {
+  DIAG = diag();
+  const box = $('jamBox'), top = DIAG.list[0];
+  if (top) { box.style.display = 'block'; setCls(box, top.sev > 1 ? '' : 'info');
+    setTxt(box, `⚠️ ${esc(top.msg)}<small>👉 ${esc(top.fix)}${DIAG.list.length > 1 ? ` · myös: ${esc(DIAG.list[1].msg)}` : ''}</small>`); }
+  else box.style.display = 'none';
+  const anyCake = G.cakes.length > 0;
+  for (const f of FLOW) {
+    const el = $('fl_' + f[0]); if (!el) continue;
+    const bad = DIAG.arrows.has(f[0]);
+    const cls = (f[2] || '') + (bad ? ' bad' : (!f[2] && anyCake ? ' run' : ''));
+    if (el.getAttribute('class') !== cls) el.setAttribute('class', cls.trim());
+    const m = bad ? 'mb' : f[2] === 'k' ? 'mk' : f[2] === 'in' ? 'mi' : f[2] === 'f' ? 'mf' : 'mo';
+    if (el._m !== m) { el._m = m; el.setAttribute('marker-end', `url(#${m})`); if (f[2] === 'f') el.setAttribute('marker-start', `url(#${m})`); }
+  }
+}
+function applyNeed() {
+  for (const id of hiOld) { const e = $(id); if (e && !DIAG.hi.has(id)) e.classList.remove('need'); }
+  hiOld = [...DIAG.hi];
+  for (const id of hiOld) { const e = $(id); if (e) e.classList.add('need'); }
+}
+function renderPlan() {
+  const groups = {};
+  const items = [];
+  for (const c of G.cakes) items.push({ id: 'c' + c.id, loc: cakeLoc(c), c });
+  for (const w of G.whips) items.push({ id: 'w' + w.id, loc: 'mixer', w });
+  for (const p of G.portions) items.push({ id: 'p' + p.id, loc: p.fridge ? 'fridge' : 'cream', p });
+  items.sort((a, b) => {
+    const ra = a.c && (a.c.stage === 'mix' || a.c.stage === 'bake') || a.w && a.w.stage === 'whip' ? 0 : 1;
+    const rb = b.c && (b.c.stage === 'mix' || b.c.stage === 'bake') || b.w && b.w.stage === 'whip' ? 0 : 1;
+    return ra - rb || a.id.localeCompare(b.id, 'en', { numeric: true });
+  });
+  const seen = {};
+  for (const it of items) {
+    const g = groups[it.loc] = (groups[it.loc] || 0) + 1;
+    const big = it.loc === 'oven';
+    const pos = cell(it.loc, g - 1, big);
+    let el = tokEls[it.id];
+    if (!el) { el = document.createElement('div'); el.className = 'tk'; setPos(el, pos.x, pos.y); $('plan').appendChild(el); tokEls[it.id] = el; }
+    seen[it.id] = 1;
+    let html = '', cls = 'tk' + (big ? ' big' : ''), a = null, aid = null;
+    if (it.c) {
+      const c = it.c, ty = `<i class="ty">${TYPES[c.type].e}</i>`;
+      if (c.stage === 'fill') html = '🥣' + pctBar(c.tm, T.fill);
+      else if (c.stage === 'mixQ') html = '🥣';
+      else if (c.stage === 'mix') { html = '🥣' + pctBar(c.tm, T.mix); if (c.frozen) cls += ' frz'; }
+      else if (c.stage === 'pourQ') html = '🫕';
+      else if (c.stage === 'pour') html = '🫗' + pctBar(c.tm, T.pour);
+      else if (c.stage === 'ovenQ' && c.fridge) { html = '🍰' + lifeBar(c.flife, FRIDGE_LIFE, 30); cls += ' frz tap'; a = 'fcake'; }
+      else if (c.stage === 'ovenQ') { html = '🍰' + lifeBar(c.life, BATTER_LIFE, 15); cls += ' tap'; a = 'tin'; }
+      else if (c.stage === 'bake') html = '🍰' + pctBar(c.tm, G.turbo ? 8 : T.bake);
+      else if (c.stage === 'coolQ') html = '🍞';
+      else if (c.stage === 'cool') html = '🍞' + pctBar(c.tm, T.cool);
+      else if (c.stage === 'coatQ') html = '🍞';
+      else if (c.stage === 'coat') html = '🎂' + pctBar(c.tm, T.coat);
+      else if (c.stage === 'packQ') html = '🎂';
+      else if (c.stage === 'pack') html = '📦' + pctBar(c.tm, T.pack);
+      html += ty; aid = c.id;
+    } else if (it.w) {
+      html = '🥛' + (it.w.stage === 'whip' ? pctBar(it.w.tm, T.whip) : ''); if (it.w.frozen) cls += ' frz';
+    } else {
+      const p = it.p; aid = p.id;
+      if (p.fridge) { html = '🍦' + lifeBar(p.flife, FRIDGE_LIFE, 30); cls += ' frz tap'; a = 'fcream'; }
+      else { html = '🍦' + lifeBar(p.life, CREAM_LIFE, 15); cls += ' tap'; a = 'cream'; }
+    }
+    setTxt(el, html); setCls(el, cls);
+    if (a) { el.dataset.a = a; el.dataset.id = aid; } else delete el.dataset.a;
+    el.title = a === 'tin' ? 'Odottaa uunia. Klikkaa: kylmäkaappiin' : a === 'cream' ? 'Klikkaa: kylmäkaappiin' : a === 'fcake' ? 'Klikkaa: uuniin seuraavaksi' : a === 'fcream' ? 'Klikkaa: käytä seuraavaksi' : '';
+    setPos(el, pos.x, pos.y);
+  }
+  for (const id in tokEls) if (!seen[id]) {
+    const el = tokEls[id]; delete tokEls[id]; delete el.dataset.a;
+    if (id[0] === 'c') setPos(el, SHOP_PT.x, SHOP_PT.y); else if (id[0] === 'p') { const s = ST.coat; setPos(el, s.x + 40, s.y + 50); }
+    el.classList.add('gone'); setTimeout(() => el.remove(), 500);
+  }
+
+  // asemien tila
+  const C = G.cakes, brk = w => S.broken.find(x => x.what === w), jam = jams();
+  const stInfo = {
+    bowls: [`${C.filter(c => c.bowl).length}/${G.bowls} astiaa`, jam.pourQ, C.some(c => c.bowl)],
+    mixer: [brk('mixer') ? 'RIKKI' : `${C.filter(c => c.stage === 'mix').length + G.whips.filter(w => w.stage === 'whip').length}/${G.mixers} · jono ${C.filter(c => c.stage === 'mixQ').length + G.whips.filter(w => w.stage === 'whipQ').length}`, jam.mixQ || brk('mixer'), C.some(c => c.stage === 'mix')],
+    tins: [`${C.filter(c => c.tin).length}/${G.tins} vuokaa`, jam.ovenQ, C.some(c => c.tin)],
+    oven: [brk('oven') ? 'RIKKI' : C.some(c => c.stage === 'coolQ') ? 'odottaa telinettä!' : (b => b ? `${Math.ceil(b.tm)} s` : 'vapaa')(C.find(c => c.stage === 'bake')), jam.coolQ || brk('oven'), C.some(c => c.stage === 'bake')],
+    rack: [`${rackUsed()}/${G.racks} paikkaa`, jam.coolQ, rackUsed() > 0],
+    coat: ['vaahto + 🍫 tai 🍓', jam.coatQ, C.some(c => c.stage === 'coat')],
+    cream: [`${G.portions.filter(p => !p.fridge).length} annosta`, false, false],
+    fridge: [`${fridgeUsed()}/${fridgeCap()} paikkaa`, false, false],
+    pack: [`📦 laatikoita ${G.stock.laatikot}`, jam.packQ, C.some(c => c.stage === 'pack')],
+  };
+  for (const k in stInfo) {
+    const [sub, j, busy] = stInfo[k];
+    const el = $('st_' + k);
+    const jj = j || DIAG.st.has(k);
+    setCls(el, 'st' + (k === 'fridge' ? ' cold' : '') + (jj ? ' jam' : busy ? ' busy' : ''));
+    setTxt($('sub_' + k), esc(sub)); setCls($('sub_' + k), 'sub' + (j ? ' bad' : ''));
+  }
+  for (const k of ['mixer', 'oven']) {
+    const b = brk(k), f = $('fix_' + k);
+    f.style.display = b ? 'block' : 'none';
+    if (b) { f.dataset.id = b.id; f.querySelector('i').style.width = (100 * (1 - b.tm / b.total)) + '%'; f.querySelector('small').textContent = b.paid ? 'tulossa' : `${FIX_COST} € · ${Math.ceil(b.tm)} s`; }
+  }
+  renderDiag();
+
+  // varasto
+  ING.forEach(i => {
+    const el = $('ing_' + i.k), n = G.stock[i.k], need = RECIPE[i.k] || 1;
+    setTxt(el.querySelector('.n'), `${n}<small>/${G.cap[i.k]}</small>`);
+    setCls(el, 'ing' + (n < need ? ' out' : n < need * 2 ? ' low' : ''));
+    el.querySelector('.bar i').style.width = (100 * n / G.cap[i.k]) + '%';
+  });
+
+  // laituri
+  for (let i = 0; i < 6; i++) $('dslot' + i).style.display = i < G.dockCap ? 'block' : 'none';
+  setTxt($('dockLbl'), `📥 Lavapaikat ${S.dock.length}/${G.dockCap}`);
+  const pseen = {};
+  S.dock.forEach((p, n) => {
+    let el = palEls[p.id];
+    if (!el) { el = document.createElement('div'); el.id = 'pal_' + p.id; el.dataset.a = 'pal'; el.title = 'Klikkaa: pura kärryllä varastoon'; setPos(el, -100, 70); $('plan').appendChild(el); palEls[p.id] = el; }
+    pseen[p.id] = 1;
+    const pos = dockSlot(n); setPos(el, pos.x, pos.y);
+    setCls(el, 'pal' + (p.cold ? ' cold' : ''));
+    setTxt(el, `<div class="em">${INGK[p.k].e}</div><div class="n">+${p.n}</div>` + (p.cold ? `<div class="lf"><i style="width:${100 * p.life / DOCK_COLD}%;background:${p.life < 15 ? 'var(--bad)' : 'var(--cold)'}"></i></div>` : ''));
+  });
+  for (const id in palEls) if (!pseen[id]) { const el = palEls[id]; delete palEls[id]; delete el.dataset.a; setPos(el, NODE.dockIn.x - 40, NODE.dockIn.y - 40); el.style.opacity = 0; setTimeout(() => el.remove(), 350); }
+  $('truck').classList.toggle('in', S.truckT > 0);
+  $('van').classList.toggle('go', S.vanT > 0 && S.vanT < 1.8);
+  setTxt($('outList'), S.pres.map(pr => {
+    const left = pr.due - S.t, cls = pr.ready >= pr.size ? ' full' : left < 25 ? ' hurry' : '';
+    return `<div class="po${cls}"><span>${TYPES[pr.type].e} ${esc(pr.who)}</span><span>${pr.ready}/${pr.size} · ${fmtClock(pr.due, S.len)}</span></div>`;
+  }).join(''));
+
+  // kärry
+  const cart = $('cart'); cart.style.left = S.cart.x + 'px'; cart.style.top = S.cart.y + 'px';
+  const ld = S.cart.load.length ? S.cart.load.map(p => INGK[p.k].e).join('') : S.cart.ships.length ? S.cart.ships.map(s => TYPES[s.pr.type].e + '×' + s.n).join(' ') : '';
+  setTxt(cart.querySelector('.ld'), ld);
+
+  // myymälä
+  setTxt($('shelfC'), `🍫${G.shelf.s} &nbsp;🍓${G.shelf.m}` + (G.res.s + G.res.m ? `<div style="font-size:13px;color:var(--cold)">📋 varattu: ${G.res.s ? '🍫' + G.res.s + ' ' : ''}${G.res.m ? '🍓' + G.res.m : ''}</div>` : ''));
+  const os = [...S.orders].sort((a, b) => a.left - b.left).slice(0, 8);
+  setTxt($('custs'), os.map(o => `<div class="cu${o.left < 20 ? ' hurry' : ''}">${o.who}<span style="font-size:18px">${TYPES[o.type].e}</span><small>${Math.ceil(o.left)} s</small><i style="width:${150 * o.left / o.total}px;background:${o.left < 20 ? 'var(--bad)' : 'var(--ok)'}"></i></div>`).join('') +
+    (S.orders.length > 8 ? `<div class="note">+${S.orders.length - 8} jonossa</div>` : '') + (!S.orders.length ? `<div class="note">${S.closed ? 'Kaikki palveltu!' : 'Ei jonoa'}</div>` : ''));
+}
+
+function cartStatus() {
+  const c = S.cart;
+  if (!c.task) return 'vapaa';
+  if (c.waiting) return 'odottaa autoa laiturilla';
+  if (c.task.type === 'unload') return c.load.length ? 'vie lavoja varastoon' : 'menossa laiturille';
+  return c.ships.length ? 'vie kakkuja laiturille' : 'menossa myymälään';
+}
+function renderSide() {
+  // ennakkotilaukset
+  setTxt($('preList'), S.pres.length ? S.pres.map(pr => {
+    const left = Math.ceil(pr.due - S.t);
+    return `<div class="tr"><span class="e">${TYPES[pr.type].e}</span><span class="g">${esc(pr.who)}: ${pr.size} kakkua<br><span class="s">laiturilla ${pr.ready}${pr.coming ? ` +${pr.coming} matkalla` : ''}${pr.res ? ` +${pr.res} hyllyssä` : ''} · lähtee ${fmtClock(pr.due, S.len)}</span></span><span class="s" style="${left < 25 && pr.ready < pr.size ? 'color:var(--bad);font-weight:800' : ''}">${left} s</span></div>`;
+  }).join('') : `<div class="s" style="font-size:12px;color:#6a5240">Ei avoimia ennakkotilauksia${S.preT.length ? `, ${S.preT.length} tulossa tänään` : ''}</div>`);
+  // tukku
+  setTxt($('buyList'), ING.map(i => {
+    const blk = orderBlock(i), d = S.deliv.find(x => x.k === i.k), onDock = S.dock.filter(p => p.k === i.k).length;
+    const st = d ? `🚛 ${Math.max(0, Math.ceil(d.tm))} s` : onDock ? `laiturilla ${onDock}` : `${G.stock[i.k]}/${G.cap[i.k]}`;
+    return `<div class="tr"><span class="e">${i.e}</span><span class="g">${i.name}${i.cold ? ' ❄️' : ''}<br><span class="s">${st}</span></span><button class="btn" id="buy_${i.k}" data-a="buy" data-id="${i.k}" ${blk ? 'disabled' : ''}>${blk === 'täynnä' ? 'täynnä' : blk === 'tulossa' ? 'tulossa' : `+${packSize(i)} · ${i.cost + (pika ? PIKA_COST : 0)} €`}</button></div>`;
+  }).join(''));
+  $('bPika').textContent = pika ? `⚡ Pika: päällä (+${PIKA_COST} €)` : '⚡ Pika: pois';
+  $('bPika').className = 'btn' + (pika ? ' on' : '');
+  // kärry
+  setTxt($('cartState'), cartStatus());
+  $('bUnload').textContent = `📥 Pura laituri (${S.dock.length})`;
+  $('bShip').textContent = `📤 Vie laiturille (${G.res.s + G.res.m} 📋)`;
+  const names = { unload: '📥 purku', ship: '📤 vienti' };
+  setTxt($('tasks'), S.tasks.length ? 'Jonossa: ' + S.tasks.map(t => names[t.type]).join(', ') : 'Ei jonossa olevia tehtäviä');
+  // toiminnot
+  const cb = cakeBlock(), wb = whipBlock();
+  $('bCakeS').disabled = $('bCakeM').disabled = !!cb;
+  $('bCakeSs').textContent = cb || `${freeBowls()} astiaa vapaana`;
+  $('bCakeMs').textContent = cb || `🍓 varastossa ${G.stock.marjat}`;
+  if (!cb) $('bCakeSs').textContent = `${freeBowls()} astiaa · 🍫 ${G.stock.suklaa}`;
+  $('bWhip').disabled = !!wb; $('bWhipS').textContent = wb || `${G.portions.length} annosta valmiina`;
+  $('bSale').disabled = shelfN() < 1; $('bSaleS').textContent = shelfN() ? `${shelfN()} kakkua hyllystä −50 %` : 'hylly tyhjä';
+}
+
+function fmtClock(t, len) {
+  const m = Math.min(480, Math.floor(480 * t / len)), h = 8 + Math.floor(m / 60);
+  return `${h}:${String(m % 60).padStart(2, '0')}`;
+}
+function render() {
+  if (!S || !G) return;
+  $('hClock').textContent = S.closed ? 'Suljettu' : fmtClock(S.t, S.len);
+  $('hMoney').textContent = G.money + ' €';
+  $('hRep').textContent = '★'.repeat(Math.max(0, G.rep)) + '☆'.repeat(5 - Math.max(0, G.rep));
+  $('hDay').textContent = `Päivä ${G.day}/${DAYS}`;
+  $('hRush').style.display = rush() ? 'inline-block' : 'none';
+  renderPlan(); renderSide(); applyNeed();
+}
+
+/* ---------- Syötteet ---------- */
+$('app').addEventListener('pointerdown', e => {
+  const t = e.target.closest('[data-a]'); if (!t || t.disabled) return;
+  e.preventDefault(); tap(t.dataset.a, t.dataset.a === 'buy' ? t.dataset.id : +t.dataset.id);
+});
+$('bCakeS').onclick = () => startCake('s');
+$('bCakeM').onclick = () => startCake('m');
+$('bWhip').onclick = startWhip;
+$('bSale').onclick = sale;
+$('bUnload').onclick = () => addTask('unload');
+$('bShip').onclick = () => addTask('ship');
+$('bPika').onclick = () => { pika = !pika; sfx.click(); };
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || !S) return;
+  const k = e.key.toLowerCase();
+  if (k === ' ') { e.preventDefault(); pause(!S.paused); return; }
+  if (S.paused) return;
+  if (k === '1') startCake('s'); else if (k === '2') startCake('m'); else if (k === 'k') startWhip();
+  else if (k === 'p') addTask('unload'); else if (k === 'v') addTask('ship');
+});
+
+/* ---------- Valikko ---------- */
+$('nick').value = store.get(K_NICK, '') || (() => { try { return JSON.parse(localStorage.getItem('kakkulinja.nick')) || ''; } catch { return ''; } })();
+$('nick').addEventListener('input', () => { $('nickErr').textContent = ''; });
+function start() {
+  const n = $('nick').value.trim();
+  if (!n) { $('nickErr').textContent = 'Anna nimimerkki ennen peliä.'; $('nick').focus(); return; }
+  store.set(K_NICK, n); $('nick').blur(); initAudio(); newGame();
+}
+$('startBtn').onclick = start;
+function syncLevel() {
+  for (const b of $('lvSel').querySelectorAll('button')) b.classList.toggle('sel', b.dataset.lv === level);
+  $('topH').textContent = `Top 10 · ${LEVELS[level].name}`;
+  $('menuTop').innerHTML = topTable(scores(level), -1);
+}
+for (const b of $('lvSel').querySelectorAll('button')) b.onclick = () => { level = b.dataset.lv; store.set(K_LEVEL, level); sfx.click(); syncLevel(); };
+$('nick').addEventListener('keydown', e => { if (e.key === 'Enter') start(); });
+$('againBtn').onclick = () => { initAudio(); newGame(); };
+$('menuBtn').onclick = showMenu;
+
+/* ---------- Silmukka ---------- */
+let last = performance.now(), frame = 0;
+const hook = window.__leipomo = { scale: 1, result: null, get G() { return G; }, get S() { return S; }, startCake, startWhip, addTask, sale, tap,
+  orderIng: k => orderIng(INGK[k]), buy: k => buy(UPG.find(u => u.k === k)), newGame, startDay, endDayNext: () => $('deNext').click(), setPika: v => { pika = v; } };
+function loop(now) {
+  let dt = Math.min(0.1, (now - last) / 1000); last = now;
+  dt *= hook.scale;
+  while (dt > 0) { const step = Math.min(dt, 0.1); update(step); dt -= step; }
+  if (++frame % 3 === 0) render();
+  requestAnimationFrame(loop);
+}
+showMenu(); fit();
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
