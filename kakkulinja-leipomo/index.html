@@ -184,6 +184,7 @@
   #aiLog .a { display:inline-block; background:#eee6f7; border-radius:6px; padding:0 5px; margin:1px 2px 1px 0; font-weight:600; }
   #aiLog .a.no { background:#f6dcd6; color:#8a2a1a; text-decoration:line-through; }
   #aiLog .r { color:#3a2a20; }
+  #aiLog .w { color:#8a2a1a; font-size:11px; }
   #aiHelp { flex:1; min-height:0; overflow-y:auto; font-size:12px; background:#fff3d0; border:2px solid var(--warn); border-radius:8px; padding:6px 8px; margin-bottom:4px; display:none; user-select:text; -webkit-user-select:text; }
   #aiHelp code, .aiset code { background:#3a2a20; color:#ffe9b0; border-radius:4px; padding:1px 4px; font-size:11.5px; word-break:break-all; }
   #aiThink { position:absolute; left:550px; transform:translateX(-50%); top:700px; z-index:9; background:#4b3480ee; color:#fff; font-weight:700; font-size:14px; padding:5px 14px; border-radius:20px; display:none; }
@@ -1626,6 +1627,7 @@ function renderAI() {
     aiRun.dirty = false;
     $('aiLog').innerHTML = aiRun.log.length ? aiRun.log.map(e => `<div class="e"><span class="t">${esc(e.t)}</span> ` +
       (e.acts.length ? e.acts.map(a => `<span class="a${a.ok ? '' : ' no'}" title="${esc(a.ok ? '' : a.why || '')}">${esc(a.txt)}</span>`).join('') : e.bad ? '' : '<span class="a">odota</span>') +
+      (e.acts.some(a => !a.ok && a.why) ? `<div class="w">✕ ${e.acts.filter(a => !a.ok && a.why).map(a => esc(a.txt + ': ' + a.why)).join(' · ')}</div>` : '') +
       `<div class="r">${esc(e.why)}</div></div>`).join('') : '<div class="note" style="text-align:left">Päätökset ja perustelut näkyvät tässä.</div>';
   }
 }
