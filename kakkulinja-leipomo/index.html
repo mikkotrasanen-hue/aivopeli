@@ -18,6 +18,12 @@
   #hud .sp { flex:1; }
   #hud button { background:#ffffff22; border:0; color:#fff; font-size:19px; width:40px; height:36px; border-radius:10px; cursor:pointer; }
   #hud .rush { background:var(--bad); padding:3px 10px; border-radius:10px; font-size:14px; display:none; }
+  #hud > span { white-space:nowrap; }
+  #hud { gap:14px !important; }
+  #hStats { display:flex; gap:4px; font-size:13px; font-weight:600; }
+  #hStats span { background:#00000033; border-radius:8px; padding:3px 8px; white-space:nowrap; }
+  #hStats span b { font-size:16px; margin-left:3px; }
+  #hStats span.bad { background:#c8412bcc; }
   #hud .keys { font-size:12px; opacity:.75; font-weight:500; }
   /* Pohjapiirros */
   #plan { position:absolute; left:0; top:52px; width:1100px; height:848px; background:var(--floor); overflow:hidden;
@@ -205,7 +211,7 @@
     <span>💶 <b id="hMoney">60 €</b></span>
     <span id="hRep">★★★★★</span>
     <span class="sp"></span>
-    <span class="keys">Pikanäppäimet: 1 🍫 · 2 🍓 · K kerma · P pura · V vie · välilyönti tauko</span>
+    <span id="hStats" title="Pikanäppäimet: 1 🍫 · 2 🍓 · K kerma · P pura · V vie · välilyönti tauko"></span>
     <span>🏭 Kakkulinja</span>
     <button id="hAi" aria-label="AI-ohjaaja" title="AI-ohjaaja päälle/pois">🤖</button>
     <button id="hPause" aria-label="Tauko">⏸</button>
@@ -492,7 +498,7 @@ function startDay() {
         orders: [], pres: [], preT: preT.sort((a, b) => a - b), paused: false, closed: false,
         deliv: [], dock: [], tasks: [], truckT: 0, vanT: 0,
         cart: { x: NODE.park.x, y: NODE.park.y, steps: [], load: [], ships: [], task: null, wait: 0 },
-        stat: { sold: 0, missed: 0, income: 0, spend: 0, spoiled: 0, spoiledB: 0, spoiledP: 0, tips: 0, preOk: 0, preAll: 0, sale: 0, waste: 0, wasteCakes: 0, fixes: 0 } };
+        stat: { cust: 0, served: 0, lost: 0, sold: 0, missed: 0, income: 0, spend: 0, spoiled: 0, spoiledB: 0, spoiledP: 0, tips: 0, preOk: 0, preAll: 0, sale: 0, waste: 0, wasteCakes: 0, fixes: 0 } };
   aiReset();
   $('app').classList.add('on'); buildPlan(); hideScreens(); fit(); render(true);
   banner(`Päivä ${G.day} alkaa! Ovet auki 8:00`);
@@ -685,6 +691,7 @@ function update(dt) {
       for (let g = 0; g < group; g++) {
         const pat = Math.round(S.patience * rnd(0.75, 1.25));
         const o = { id: ++seq, who: pick(CUSTOMERS), type: Math.random() < 0.5 ? 's' : 'm', left: pat, total: pat };
+        S.stat.cust++;
         if (G.shelf[o.type] > 0) { G.shelf[o.type]--; sell(o); banner(`${o.who} sai ${TYPES[o.type].e} ${TYPES[o.type].name}n suoraan hyllystä!`); }
         else { S.orders.push(o); banner(group > 1 ? `Ryhmä! ${group} asiakasta tilasi kakun` : `${o.who} tilasi ${TYPES[o.type].e} ${TYPES[o.type].name}n`); sfx.ding(); }
       }
@@ -765,7 +772,7 @@ function update(dt) {
   const gone = S.orders.filter(o => o.left <= 0);
   if (gone.length) {
     S.orders = S.orders.filter(o => o.left > 0);
-    for (const o of gone) { G.rep--; S.stat.missed++; G.total.missed++; banner(`${o.who} lähti tyhjin käsin! −★`); sfx.sad(); }
+    for (const o of gone) { G.rep--; S.stat.missed++; S.stat.lost++; G.total.missed++; banner(`${o.who} lähti tyhjin käsin! −★`); sfx.sad(); }
     if (G.rep <= 0) { endGame(false); return; }
   }
 
@@ -863,6 +870,7 @@ function allocate() {
 function byQ(st) { return G.cakes.filter(c => c.stage === st).sort((a, b) => a.q - b.q); }
 
 function sell(o) {
+  S.stat.served++;
   const tip = o.left / o.total > 0.5 ? TIP : 0;
   earn(PRICE + tip); S.stat.sold++; G.total.sold++; if (tip) S.stat.tips += tip;
   sfx.cash();
@@ -1305,6 +1313,12 @@ function render() {
   $('hRep').textContent = '★'.repeat(Math.max(0, G.rep)) + '☆'.repeat(5 - Math.max(0, G.rep));
   $('hDay').textContent = `Päivä ${G.day}/${DAYS}`;
   $('hRush').style.display = rush() ? 'inline-block' : 'none';
+  const st = S.stat;
+  const spoil = st.spoiled + st.spoiledB + st.spoiledP;
+  setTxt($('hStats'), `<span title="Asiakkaat + ennakkotilaukset tänään">📥 Tilauksia<b>${st.cust + st.preAll}</b></span>` +
+    `<span title="Asiakas sai kakun tai ennakkotilaus lähti ajallaan">✅ Toimitettu<b>${st.served + st.preOk}</b></span>` +
+    `<span class="${st.lost ? 'bad' : ''}" title="Asiakkaat, jotka lähtivät ilman kakkua (lisäksi vajaat ennakkotilaukset: ${st.missed - st.lost})">🚶 Lähti ilman<b>${st.lost}</b>${st.missed - st.lost ? ` +${st.missed - st.lost}📋` : ''}</span>` +
+    `<span class="${spoil ? 'bad' : ''}" title="Pilaantuneet: lavat ${st.spoiledP}, kermavaahto ${st.spoiled}, taikina ${st.spoiledB}">🤢 Pilalla<b>${spoil}</b> · ${st.waste} €</span>`);
   renderPlan(); renderSide(); applyNeed();
 }
 
