@@ -1372,7 +1372,7 @@ const AI_SCHEMA = {
   type: 'object',
   properties: {
     perustelu: { type: 'string' },
-    toimenpiteet: { type: 'array', maxItems: 4, items: { type: 'object', properties: { toiminto: { type: 'string', enum: AI_ACTS }, kohde: { type: 'string' } }, required: ['toiminto'] } },
+    toimenpiteet: { type: 'array', maxItems: 4, items: { type: 'object', properties: { toiminto: { type: 'string', enum: AI_ACTS }, kohde: { type: 'string' } }, required: ['toiminto', 'kohde'] } },
   },
   required: ['perustelu', 'toimenpiteet'],
 };
@@ -1390,7 +1390,7 @@ Toiminnot:
 - vie_laiturille (kärry vie ennakkotilausten kakut laiturille)
 - kampanja (myy hyllyn kakut −50 %, vain iltapäivällä jos kakkuja jää)
 - pikakorjaus, kohde "uuni" tai "vatkain" (25 €)
-- kylmakaappiin, kohde "taikina" tai "vaahto" (pysäyttää pilaantumisen)
+- kylmakaappiin, kohde "vaahto" tai "taikina" (siirtää yhden annoksen kylmäkaappiin ja pysäyttää pilaantumisen; kirjoita kohde aina, ja toista toiminto, jos siirrettäviä on useampi)
 - pikatoimitus, kohde "paalle" tai "pois" (tukku 60 % nopeampi, +8 €/tilaus)
 - odota (ei tehdä mitään)
 
@@ -1494,7 +1494,7 @@ function aiState() {
     laituri: { lavat: S.dock.map(p => p.k + (p.cold ? ` (pilaantuu ${Math.ceil(p.life)} s)` : '')), paikkoja: G.dockCap },
     kärry: { tila: cartStatus(), jonossa: S.tasks.map(t => t.type === 'unload' ? 'pura_laituri' : 'vie_laiturille') },
     pikatoimitus: pika, tilaukset_sallittu: !aiOrderStop(),
-    toiminnot_nyt: { aloita_kakku: cb || 'ok (aloitus vie vain 🍬1 🌾2 🥚3, kermaa ei tarvita aloitukseen)', vatkaa_kerma: wb || (aiFoamGap() <= 0 ? 'EI: kermavaahtoa on jo tarpeeksi' : 'ok'), kampanja: shelfN() ? 'ok' : 'hylly tyhjä', pura_laituri: S.dock.length || S.deliv.length ? 'ok' : 'ei lavoja', vie_laiturille: S.pres.some(pr => pr.ready + pr.coming < pr.size) ? 'ok' : 'ei avoimia ennakkotilauksia' },
+    toiminnot_nyt: { aloita_kakku: cb || 'ok (aloitus vie vain 🍬1 🌾2 🥚3, kermaa ei tarvita aloitukseen)', vatkaa_kerma: wb || (aiFoamGap() <= 0 ? 'EI: kermavaahtoa on jo tarpeeksi' : 'ok'), kylmakaappiin_vaahto: fridgeUsed() >= fridgeCap() ? 'EI: kylmäkaappi täynnä' : G.portions.some(p => !p.fridge) ? `ok (${G.portions.filter(p => !p.fridge).length} lämmintä annosta, kaapissa tilaa ${fridgeCap() - fridgeUsed()})` : 'ei lämmintä vaahtoa', kylmakaappiin_taikina: fridgeUsed() >= fridgeCap() ? 'EI: kylmäkaappi täynnä' : G.cakes.some(c => c.stage === 'ovenQ' && !c.fridge) ? 'ok' : 'ei uunia odottavaa taikinaa', kampanja: shelfN() ? 'ok' : 'hylly tyhjä', pura_laituri: S.dock.length || S.deliv.length ? 'ok' : 'ei lavoja', vie_laiturille: S.pres.some(pr => pr.ready + pr.coming < pr.size) ? 'ok' : 'ei avoimia ennakkotilauksia' },
     pullonkaulat: DIAG.list.slice(0, 4).map(d => `${d.msg}. Korjaus: ${d.fix}`),
     edellinen: aiRun.prev,
   };
@@ -1532,7 +1532,8 @@ function aiDo(a) {
     tap('fix', b.id); return { ok: changed(), txt: '🔧 ' + (b.what === 'oven' ? 'uuni' : 'vatkain'), why: 'ei rahaa' };
   }
   if (t === 'kylmakaappiin') {
-    if (/vaa|ker|cre/.test(k)) { const p = G.portions.filter(p => !p.fridge).sort((a, b) => a.life - b.life)[0]; if (!p) return { ok: false, txt: '❄️ vaahto', why: 'ei vaahtoa' }; tap('cream', p.id); return { ok: changed(), txt: '❄️ vaahto', why: 'kaappi täynnä' }; }
+    const warmN = G.portions.filter(p => !p.fridge).length, tinN = G.cakes.filter(c => c.stage === 'ovenQ' && !c.fridge).length;
+    if (/vaa|ker|cre|foam/.test(k) || !/taik|batt|tin/.test(k) && warmN > 0 && (warmN > 1 || !tinN)) { const p = G.portions.filter(p => !p.fridge).sort((a, b) => a.life - b.life)[0]; if (!p) return { ok: false, txt: '❄️ vaahto', why: 'ei vaahtoa' }; tap('cream', p.id); return { ok: changed(), txt: '❄️ vaahto', why: 'kaappi täynnä' }; }
     const c = G.cakes.filter(c => c.stage === 'ovenQ' && !c.fridge).sort((a, b) => a.life - b.life)[0];
     if (!c) return { ok: false, txt: '❄️ taikina', why: 'ei odottavaa taikinaa' }; tap('tin', c.id); return { ok: changed(), txt: '❄️ taikina', why: 'kaappi täynnä' };
   }
@@ -1710,7 +1711,7 @@ async function aiShop(st, botl) {
 /* ---------- Silmukka ---------- */
 let last = performance.now(), frame = 0;
 const hook = window.__leipomo = { scale: 1, result: null, get G() { return G; }, get S() { return S; }, startCake, startWhip, addTask, sale, tap,
-  orderIng: k => orderIng(INGK[k]), buy: k => buy(UPG.find(u => u.k === k)), newGame, startDay, endDayNext: () => $('deNext').click(), setPika: v => { pika = v; }, AI, aiRun, aiState };
+  orderIng: k => orderIng(INGK[k]), buy: k => buy(UPG.find(u => u.k === k)), newGame, startDay, endDayNext: () => $('deNext').click(), setPika: v => { pika = v; }, AI, aiRun, aiState, aiDo };
 function loop(now) {
   let dt = Math.min(0.1, (now - last) / 1000); last = now;
   dt *= hook.scale;
