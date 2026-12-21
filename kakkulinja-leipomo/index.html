@@ -1372,7 +1372,7 @@ const AI_ACTS = ['aloita_kakku', 'vatkaa_kerma', 'tilaa', 'pura_laituri', 'vie_l
 const AI_SCHEMA = {
   type: 'object',
   properties: {
-    toimenpiteet: { type: 'array', maxItems: 6, items: { type: 'object', properties: { toiminto: { type: 'string', enum: AI_ACTS }, kohde: { type: 'string' } }, required: ['toiminto', 'kohde'] } },
+    toimenpiteet: { type: 'array', maxItems: 6, items: { type: 'object', properties: { toiminto: { type: 'string', enum: AI_ACTS }, kohde: { type: 'string', enum: ['', 'suklaa', 'marja', 'sokeri', 'jauhot', 'laatikot', 'munat', 'kerma', 'marjat', 'vaahto', 'taikina', 'uuni', 'vatkain', 'paalle', 'pois'] } }, required: ['toiminto', 'kohde'] } },
     perustelu: { type: 'string' },
   },
   required: ['toimenpiteet', 'perustelu'],
@@ -1381,7 +1381,7 @@ const AI_SYS = `Olet leipomon tuotantopäällikkö pelissä Kakkulinja. Saat lin
 
 Tavoite: palvele asiakkaat ennen kuin heidän lähtee_s loppuu ja toimita ennakkotilaukset ajallaan. Maineen tähdet ovat LEIPOMON: leipomo menettää tähden, kun asiakas lähtee ilman kakkua tai ennakkotilaus lähtee vajaana. 0 tähteä = peli päättyy.
 
-Prosessi: kakun aloitus vie vain 🍬1 🌾2 🥚3 → vatkain → vuoka → uuni → jäähdytys → päällystys (vie 1 kermavaahtoannoksen + suklaan tai marjat) → pakkaus (laatikko) → asiakas tai hylly. Tukkutilaus tuo lavan laiturille; aineet ovat käytössä vasta, kun kärry on purkanut lavan varastoon. Ennakkotilauksen kakut kärry vie hyllystä laiturille.
+Prosessi: kakun aloitus vie vain 1 sokeri, 2 jauhot ja 3 munat → vatkain → vuoka → uuni → jäähdytys → päällystys (vie 1 kermavaahtoannoksen + suklaan tai marjat) → pakkaus (laatikko) → asiakas tai hylly. Tukkutilaus tuo lavan laiturille; aineet ovat käytössä vasta, kun kärry on purkanut lavan varastoon. Ennakkotilauksen kakut kärry vie hyllystä laiturille.
 
 Toiminnot (kohde aina mukaan, tyhjä "" jos ei tarvita):
 - aloita_kakku: "suklaa" tai "marja"
@@ -1531,13 +1531,14 @@ function aiDo(a) {
   let why = '';
   if (t === 'odota') return { ok: true, txt: 'odota' };
   if (t === 'aloita_kakku') {
-    const ty = /suk|choc|^s/.test(k) ? 's' : /mar|ber|man|^m/.test(k) ? 'm' : null;
+    const ty = /suk|choc|^s|🍫/.test(k) ? 's' : /mar|ber|man|^m|🍓/.test(k) ? 'm' : null;
     if (!ty) return { ok: false, txt: 'aloita_kakku ?', why: 'tuntematon laji' };
     why = cakeBlock(); startCake(ty); return { ok: changed(), txt: `aloita ${TYPES[ty].e}`, why };
   }
   if (t === 'vatkaa_kerma') { if (aiFoamGap() <= 0) return { ok: false, txt: 'vatkaa 🥛', why: 'kermavaahtoa on jo tarpeeksi tuleville kakuille (vatkaa vasta, kun kakkuja on tulossa enemmän kuin vaahtoannoksia)' }; why = whipBlock(); startWhip(); return { ok: changed(), txt: 'vatkaa 🥛', why }; }
   if (t === 'tilaa') {
-    const i = ING.find(i => norm(i.k) === k || norm(i.name) === k || k.startsWith(norm(i.k).slice(0, 4)));
+    const raw = String(a.kohde || '');
+    const i = ING.find(i => raw.includes(i.e)) || ING.find(i => norm(i.k) === k || norm(i.name) === k || k.startsWith(norm(i.k).slice(0, 4)));
     if (!i) return { ok: false, txt: `tilaa ${a.kohde || '?'}`, why: 'tuntematon raaka-aine' };
     if (aiOrderStop(i.k)) return { ok: false, txt: `tilaa ${i.e}`, why: 'klo 15 jälkeen tilataan vain loppuneita aineita, kun työtä on vielä jäljellä' };
     why = orderBlock(i); orderIng(i); return { ok: changed(), txt: `tilaa ${i.e}`, why };
@@ -1599,7 +1600,7 @@ async function aiAsk() {
     aiRun.err = ''; aiRun.help = ''; aiRun.ok++;
     const ms = Math.round(performance.now() - t0); aiRun.ms = ms;
     aiRun.tok = { inp: r.j.prompt_eval_count || 0, out: r.j.eval_count || 0, inS: (r.j.prompt_eval_duration || 0) / 1e9, outS: (r.j.eval_duration || 0) / 1e9, loadS: (r.j.load_duration || 0) / 1e9 };
-    const res = (Array.isArray(d.toimenpiteet) ? d.toimenpiteet : []).slice(0, 6).map(aiDo);
+    const seen = new Set(), res = (Array.isArray(d.toimenpiteet) ? d.toimenpiteet : []).filter(a => { if (!a || norm(a.toiminto) !== 'tilaa') return true; const key = norm(a.kohde); if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 6).map(aiDo);
     aiRun.prev = { kello: clock, toimenpiteet: res.map(x => x.txt + (x.ok ? ' onnistui' : ' EI onnistunut' + (x.why ? ': ' + x.why : ''))) };
     aiLogAdd({ t: clock, acts: res, why: String(d.perustelu || '').slice(0, 300), ms });
   } catch (e) {
