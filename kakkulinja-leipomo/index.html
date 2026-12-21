@@ -1364,7 +1364,7 @@ $('againBtn').onclick = () => { initAudio(); newGame(); };
 $('menuBtn').onclick = showMenu;
 
 /* ---------- AI-ohjaaja (Ollama) ---------- */
-const K_AI = 'kakkulinja-leipomo.ai';
+const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '21.12. klo 20.40';
 const AI = Object.assign({ on: false, url: 'http://localhost:11434', model: 'gemma3', every: 5, wait: true, hints: true }, store.get(K_AI, {}));
 const aiRun = { busy: false, next: 0, log: [], err: '', help: '', ctrl: null, calls: 0, ok: 0, ms: 0, prev: null };
 const PAGE_ORIGIN = /^https?:/.test(location.origin) ? location.origin : 'https://mikkotrasanen-hue.github.io';
@@ -1525,20 +1525,20 @@ function aiState() {
 }
 function norm(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); }
 function aiDo(a) {
-  const t = norm(a.toiminto), k = norm(a.kohde);
+  const t = norm(a.toiminto).replace(/[^a-z_]/g, ''), k = norm(a.kohde).replace(/[^a-z_]/g, '');
   const before = JSON.stringify([G.cakes.length, G.whips.length, S.deliv.length, S.tasks.length, G.money, pika, G.cakes.filter(c => c.fridge).length + G.portions.filter(p => p.fridge).length, S.broken.map(b => b.paid)]);
   const changed = () => JSON.stringify([G.cakes.length, G.whips.length, S.deliv.length, S.tasks.length, G.money, pika, G.cakes.filter(c => c.fridge).length + G.portions.filter(p => p.fridge).length, S.broken.map(b => b.paid)]) !== before;
   let why = '';
   if (t === 'odota') return { ok: true, txt: 'odota' };
   if (t === 'aloita_kakku') {
-    const ty = /suk|choc|^s|🍫/.test(k) ? 's' : /mar|ber|man|^m|🍓/.test(k) ? 'm' : null;
+    const rk = String(a.kohde || ''), ty = /suk|choc|^s/.test(k) ? 's' : /mar|ber|man|^m/.test(k) ? 'm' : rk.includes('🍫') ? 's' : rk.includes('🍓') ? 'm' : null;
     if (!ty) return { ok: false, txt: 'aloita_kakku ?', why: 'tuntematon laji' };
     why = cakeBlock(); startCake(ty); return { ok: changed(), txt: `aloita ${TYPES[ty].e}`, why };
   }
   if (t === 'vatkaa_kerma') { if (aiFoamGap() <= 0) return { ok: false, txt: 'vatkaa 🥛', why: 'kermavaahtoa on jo tarpeeksi tuleville kakuille (vatkaa vasta, kun kakkuja on tulossa enemmän kuin vaahtoannoksia)' }; why = whipBlock(); startWhip(); return { ok: changed(), txt: 'vatkaa 🥛', why }; }
   if (t === 'tilaa') {
-    const raw = String(a.kohde || '');
-    const i = ING.find(i => raw.includes(i.e)) || ING.find(i => norm(i.k) === k || norm(i.name) === k || k.startsWith(norm(i.k).slice(0, 4)));
+    const raw = String(a.kohde || '');   // sana voittaa emojin: "🍬suklaa" = suklaa
+    const i = (k && ING.find(i => norm(i.k) === k || norm(i.name) === k || k.startsWith(norm(i.k).slice(0, 4)))) || ING.find(i => raw.includes(i.e));
     if (!i) return { ok: false, txt: `tilaa ${a.kohde || '?'}`, why: 'tuntematon raaka-aine' };
     if (aiOrderStop(i.k)) return { ok: false, txt: `tilaa ${i.e}`, why: 'klo 15 jälkeen tilataan vain loppuneita aineita, kun työtä on vielä jäljellä' };
     why = orderBlock(i); orderIng(i); return { ok: changed(), txt: `tilaa ${i.e}`, why };
@@ -1629,7 +1629,7 @@ function renderAI() {
   const st = $('aiStat');
   setCls(st, aiRun.err ? 'err' : '');
   setTxt(st, aiRun.err ? '⚠️ ' + esc(aiRun.err) + (aiRun.busy ? ' · yritetään uudelleen…' : '') :
-    (aiRun.busy ? '🤔 miettii…' : aiRun.ok ? `seuraava päätös ${Math.max(0, Math.ceil(aiRun.next - S.t))} s` : 'aloittaa pian…') + (aiRun.ok ? ` · vastaus ${(aiRun.ms / 1000).toFixed(1)} s · ${aiRun.ok} päätöstä` : '') + (aiRun.tok && aiRun.tok.inp ? `<br><span title="Ollaman ajat: syötteen käsittely, vastauksen kirjoitus ja mallin lataus">syöte ${aiRun.tok.inp} tok ${aiRun.tok.inS.toFixed(1)} s · vastaus ${aiRun.tok.out} tok ${aiRun.tok.outS.toFixed(1)} s${aiRun.tok.loadS > 0.5 ? ` · lataus ${aiRun.tok.loadS.toFixed(1)} s` : ''}</span>` : ''));
+    (aiRun.busy ? '🤔 miettii…' : aiRun.ok ? `seuraava päätös ${Math.max(0, Math.ceil(aiRun.next - S.t))} s` : 'aloittaa pian…') + (aiRun.ok ? ` · vastaus ${(aiRun.ms / 1000).toFixed(1)} s · ${aiRun.ok} päätöstä` : '') + ` · versio ${AI_VER}` + (aiRun.tok && aiRun.tok.inp ? `<br><span title="Ollaman ajat: syötteen käsittely, vastauksen kirjoitus ja mallin lataus">syöte ${aiRun.tok.inp} tok ${aiRun.tok.inS.toFixed(1)} s · vastaus ${aiRun.tok.out} tok ${aiRun.tok.outS.toFixed(1)} s${aiRun.tok.loadS > 0.5 ? ` · lataus ${aiRun.tok.loadS.toFixed(1)} s` : ''}</span>` : ''));
   const h = $('aiHelp'); h.style.display = aiRun.help ? 'block' : 'none'; setTxt(h, aiRun.help); $('aiLog').style.display = aiRun.help ? 'none' : '';
   if (aiRun.dirty) {
     aiRun.dirty = false;
