@@ -1372,36 +1372,40 @@ const AI_ACTS = ['aloita_kakku', 'vatkaa_kerma', 'tilaa', 'pura_laituri', 'vie_l
 const AI_SCHEMA = {
   type: 'object',
   properties: {
-    perustelu: { type: 'string' },
     toimenpiteet: { type: 'array', maxItems: 6, items: { type: 'object', properties: { toiminto: { type: 'string', enum: AI_ACTS }, kohde: { type: 'string' } }, required: ['toiminto', 'kohde'] } },
+    perustelu: { type: 'string' },
   },
-  required: ['perustelu', 'toimenpiteet'],
+  required: ['toimenpiteet', 'perustelu'],
 };
-const AI_SYS = `Olet leipomon tuotantopäällikkö pelissä Kakkulinja. Saat linjan tilan JSON-muodossa ja päätät 0–6 toimenpidettä kerrallaan. Vastaa vain JSON: {"perustelu": "yksi lyhyt lause suomeksi, enintään 20 sanaa", "toimenpiteet": [{"toiminto": "...", "kohde": "..."}]}.
+const AI_SYS = `Olet leipomon tuotantopäällikkö pelissä Kakkulinja. Saat linjan tilan JSON-muodossa. Vastaa vain JSON: {"toimenpiteet": [{"toiminto": "...", "kohde": "..."}], "perustelu": "yksi lyhyt lause"}. Kirjoita ENSIN kaikki toimenpiteet (0–6), sitten perustelu, joka kuvaa juuri ne. Kaikki, mitä perustelussa sanot tekeväsi, pitää olla toimenpiteissä.
 
-Tavoite: palvele asiakkaat ennen kuin heidän kärsivällisyytensä loppuu, toimita ennakkotilaukset ajallaan ja pidä kassa plussalla. Maineen tähdet (kenttä leipomon_maine_tähdet) ovat LEIPOMON, eivät asiakkaan: aina kun asiakas lähtee ilman kakkua tai ennakkotilaus lähtee vajaana, leipomo menettää yhden tähden. Kun leipomolla on 0 tähteä, peli päättyy. Lähtenyttä asiakasta ei voi enää palvella, joten keskity jonossa oleviin asiakkaisiin, joiden lähtee_s on pienin.
+Tavoite: palvele asiakkaat ennen kuin heidän lähtee_s loppuu ja toimita ennakkotilaukset ajallaan. Maineen tähdet ovat LEIPOMON: leipomo menettää tähden, kun asiakas lähtee ilman kakkua tai ennakkotilaus lähtee vajaana. 0 tähteä = peli päättyy.
 
-Prosessi: kakku = astiaan 🍬1 + 🌾2 + 🥚3 → vatkain → vuoka → uuni (1 kerrallaan, pullonkaula) → jäähdytysteline → päällystys (vie 1 kermavaahtoannoksen + 🍫 suklaan tai 🍓 marjat) → pakkaus (vie 📦 laatikon) → asiakkaalle tai hyllyyn. Kermavaahto tehdään erikseen vatkaimella (1 kerma = 1 annos), ja se härskiintyy 45 s:ssa. Uunia odottava taikina lässähtää 40 s:ssa. Raaka-aineet tilataan tukusta: auto tuo lavan laiturille, ja kärry pitää käskeä purkamaan laituri varastoon, vasta sitten aineet ovat käytössä. Kylmälavat pilaantuvat laiturilla 40 s:ssa. Ennakkotilauksen kakut pitää viedä kärryllä hyllystä laiturille ennen lähtöä.
+Prosessi: kakun aloitus vie vain 🍬1 🌾2 🥚3 → vatkain → vuoka → uuni → jäähdytys → päällystys (vie 1 kermavaahtoannoksen + suklaan tai marjat) → pakkaus (laatikko) → asiakas tai hylly. Tukkutilaus tuo lavan laiturille; aineet ovat käytössä vasta, kun kärry on purkanut lavan varastoon. Ennakkotilauksen kakut kärry vie hyllystä laiturille.
 
-Toiminnot:
-- aloita_kakku, kohde "suklaa" tai "marja"
-- vatkaa_kerma (yksi annos kermavaahtoa)
-- tilaa, kohde = raaka-aine: sokeri, jauhot, suklaa, laatikot, munat, kerma, marjat
-- pura_laituri (kärry vie lavat varastoon)
-- vie_laiturille (kärry vie ennakkotilausten kakut laiturille)
-- kampanja (myy hyllyn kakut −50 %, vain iltapäivällä jos kakkuja jää)
-- pikakorjaus, kohde "uuni" tai "vatkain" (25 €)
-- kylmakaappiin, kohde "vaahto" tai "taikina" (siirtää yhden annoksen kylmäkaappiin ja pysäyttää pilaantumisen; kirjoita kohde aina, ja toista toiminto, jos siirrettäviä on useampi)
-- pikatoimitus, kohde "paalle" tai "pois" (tukku 60 % nopeampi, +8 €/tilaus)
-- odota (ei tehdä mitään)
+Toiminnot (kohde aina mukaan, tyhjä "" jos ei tarvita):
+- aloita_kakku: "suklaa" tai "marja"
+- vatkaa_kerma: "" (yksi kermavaahtoannos)
+- tilaa: sokeri, jauhot, suklaa, laatikot, munat, kerma, marjat
+- pura_laituri: "" (kärry vie lavat varastoon)
+- vie_laiturille: "" (kärry vie ennakkotilausten kakut laiturille)
+- kylmakaappiin: "vaahto" tai "taikina" (yksi annos kerrallaan, toista tarvittaessa)
+- pikakorjaus: "uuni" tai "vatkain" (25 €)
+- kampanja: "" (hyllyn kakut −50 %, vain päivän lopussa)
+- pikatoimitus: "paalle" tai "pois"
+- odota: ""
 
-TÄRKEÄÄ: Erota KERMA (raaka-aine varastossa, kenttä varasto.kerma_raaka_aine) ja KERMAVAAHTO (valmis tuote, kenttä kermavaahto_valmis_tuote). Vähissä oleva kerma-raaka-aine korjataan TILAAMALLA kermaa, ei vatkaamalla. Kakun ALOITTAMISEEN tarvitaan vain sokeri, jauhot ja munat. Kerma-raaka-aineen loppuminen EI estä kakun aloittamista: kakku tarvitsee vaahtoa vasta päällystyksessä noin 30 s myöhemmin, ja vaahtoa voi olla jo valmiina lämpimänä tai kylmäkaapissa (kermavaahto_valmis_tuote.käytettävissä_yhteensä). Jos kerma on lopussa, tilaa sitä ja jatka kakkujen aloittamista. Vatkaa vain, jos kakkuja on tulossa päällystykseen enemmän kuin vaahtoannoksia on valmiina tai tekeillä. Ylimääräinen vaahto härskiintyy. Jokainen kakku tarvitsee päällystyksessä yhden kermavaahtoannoksen. Vaahtoa ei synny itsestään, vaan sinun on käskettävä vatkaa_kerma, yksi annos kerrallaan. Kun aloitat kakun, vatkaa myös kermaa sille. Jos vaahtoa ei ole, koko linja pysähtyy päällystykseen.
+Tärkeysjärjestys:
+1. Pilaantuvat AINA ensin: pura kylmälavat (munat, kerma, marjat) heti, vie yli 1 lämmin vaahtoannos ja lässähtämässä oleva taikina kylmäkaappiin.
+2. Ennakkotilaukset: aloita niihin puuttuvat kakut ja vie valmiit kakut laiturille (vie_laiturille), kun kakkuja on hyllyssä varattuna.
+3. Tilaa jokainen aine kentästä tilaa_nämä_nyt (alle 1/3 maksimista tai loppuu kulutusvauhdilla ennen toimitusta). Klo 15 jälkeen tilataan vain kokonaan loppuneita aineita, kun työtä on vielä jäljellä.
+4. Asiakkaat ja varastokakut: käytä kaikki vapaat astiat, pidä tekeillä tai hyllyssä noin 2 kumpaakin lajia (ruuhkassa 3). Ei varastoon päivän viimeisellä minuutilla. Ei uusia kakkuja, jos uunijonossa on jo 2 taikinaa.
 
-{TARPEET}Pilaantuvien tavaroiden hoitaminen on AINA ensisijaista: pura kylmälavat (munat, kerma, marjat) laiturilta heti, vie ylimääräinen kermavaahto ja lässähtämässä oleva taikina kylmäkaappiin ennen mitään muuta. Heti niiden jälkeen tärkeimpiä ovat ennakkotilaukset, koska ne ovat isoja ja hyviä asiakkaita: aloita niihin tarvittavat kakut ensin ja vie valmiit kakut laiturille hyvissä ajoin ennen lähtöä. Tarpeet, jotka alkavat sanalla ENSISIJAINEN, tehdään ensin.
+KERMA on raaka-aine (varasto.kerma_raaka_aine), KERMAVAAHTO valmis tuote (kermavaahto_valmis_tuote). Vähissä oleva kerma korjataan TILAAMALLA. Kerman puute ei estä kakun aloittamista. Vatkaa vain, jos päällystykseen tulevia kakkuja on enemmän kuin vaahtoa valmiina tai tekeillä; ylimääräinen vaahto härskiintyy.
 
-Ohjeita: Käytä kaikki vapaat astiat: jos astioita on vapaana 2, aloita samalla kertaa 2 kakkua (toista aloita_kakku). Tee kakkuja myös etukäteen hyllyyn, vaikka asiakasta ei vielä ole: pidä hyllyssä tai tekeillä noin 2 kumpaakin lajia (ruuhkatunnilla 3), sillä kakun valmistus kestää noin 45 s ja asiakas ehtii odottaa vain rajallisesti. Jos valmista kermavaahtoa on enemmän kuin 1 annos, vie ylimääräiset kylmäkaappiin (kylmakaappiin vaahto, kerran per annos). Päivän viimeisellä minuutilla älä tee varastoon, koska illalla hyllyyn jääneet kakut menevät hukkaan. Älä aloita kakkua, jos uunijonossa on jo 2 taikinaa. Vatkaa kermaa suunnilleen yhtä monta annosta kuin linjalla on kakkuja tulossa päällystykseen, ei enempää. Tilaa raaka-ainetta, kun varastossa on alle kolmannes sen maksimista tai kun se kulutusvauhdilla (kulutus_per_min) loppuisi ennen kuin uusi erä ehtii varastoon, eikä sitä ole tulossa: kenttä tilaa_nämä_nyt listaa ne, ja jokaiselle listan aineelle annetaan oma tilaa-toimenpide samalla kertaa. Kello 15 jälkeen (tunti ennen sulkemista) ei tilata enää mitään, PAITSI hätätilauksena aine, joka on kokonaan loppu, kun jonossa on vielä asiakkaita, ennakkotilauksia tai keskeneräisiä kakkuja. Pura laituri aina, kun siellä on lavoja. Tilassa "toiminnot_nyt" kertoo, mitkä toiminnot ovat juuri nyt mahdollisia, ja "pullonkaulat" (jos mukana) kertoo linjan ongelmat ja korjaukset. Kenttä "edellinen" kertoo, miten edelliset toimenpiteesi onnistuivat.`;
+{TARPEET}"toiminnot_nyt" kertoo, mikä on nyt mahdollista, ja "edellinen", miten edelliset käskysi onnistuivat.`;
 
-function aiSys() { return AI_SYS.replace('{TARPEET}', AI.hints ? 'Kenttä "tarpeet" on pelin laskema lista tärkeimmistä toimenpiteistä tärkeysjärjestyksessä. Toteuta yleensä niistä 1–6 ensimmäistä, ellei sinulla ole parempaa syytä.\n\n' : ''); }
+function aiSys() { return AI_SYS.replace('{TARPEET}', AI.hints ? 'Kenttä "tarpeet" on pelin laskema lista tarvittavista toimenpiteistä tärkeysjärjestyksessä (ENSISIJAINEN ensin). Tee yleensä listan 1–6 ensimmäistä kohtaa sellaisinaan.\n\n' : ''); }
 function aiHas(names, m) { return names.includes(m) || names.includes(m + ':latest'); }
 async function aiLoadModels(autoPick) {
   try {
