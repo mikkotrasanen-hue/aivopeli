@@ -1374,7 +1374,9 @@ Toiminnot:
 
 TÄRKEÄÄ: Jokainen kakku tarvitsee päällystyksessä yhden kermavaahtoannoksen. Vaahtoa ei synny itsestään, vaan sinun on käskettävä vatkaa_kerma, yksi annos kerrallaan. Kun aloitat kakun, vatkaa myös kermaa sille. Jos vaahtoa ei ole, koko linja pysähtyy päällystykseen.
 
-{TARPEET}Ohjeita: Tee kakkuja myös etukäteen hyllyyn, vaikka asiakasta ei vielä ole: pidä hyllyssä tai tekeillä noin 1–2 kumpaakin lajia (ruuhkatunnilla enemmän), sillä kakun valmistus kestää noin 45 s ja asiakas ehtii odottaa vain rajallisesti. Jos valmista kermavaahtoa on enemmän kuin 1 annos, vie ylimääräiset kylmäkaappiin (kylmakaappiin vaahto, kerran per annos). Päivän viimeisellä minuutilla älä tee varastoon, koska illalla hyllyyn jääneet kakut menevät hukkaan. Älä aloita kakkua, jos uunijonossa on jo 2 taikinaa. Vatkaa kermaa suunnilleen yhtä monta annosta kuin linjalla on kakkuja tulossa päällystykseen, ei enempää. Tilaa raaka-ainetta, kun varastossa on alle kolmannes sen maksimista eikä sitä ole tulossa. Kello 14 jälkeen (2 tuntia ennen sulkemista) ei tilata enää mitään. Pura laituri aina, kun siellä on lavoja. Tilassa "toiminnot_nyt" kertoo, mitkä toiminnot ovat juuri nyt mahdollisia, ja "pullonkaulat" kertoo linjan ongelmat ja korjaukset. Kenttä "edellinen" kertoo, miten edelliset toimenpiteesi onnistuivat.`;
+{TARPEET}Pilaantuvien tavaroiden hoitaminen on AINA ensisijaista: pura kylmälavat (munat, kerma, marjat) laiturilta heti, vie ylimääräinen kermavaahto ja lässähtämässä oleva taikina kylmäkaappiin ennen mitään muuta. Tarpeet, jotka alkavat sanalla ENSISIJAINEN, tehdään ensin.
+
+Ohjeita: Tee kakkuja myös etukäteen hyllyyn, vaikka asiakasta ei vielä ole: pidä hyllyssä tai tekeillä noin 1–2 kumpaakin lajia (ruuhkatunnilla enemmän), sillä kakun valmistus kestää noin 45 s ja asiakas ehtii odottaa vain rajallisesti. Jos valmista kermavaahtoa on enemmän kuin 1 annos, vie ylimääräiset kylmäkaappiin (kylmakaappiin vaahto, kerran per annos). Päivän viimeisellä minuutilla älä tee varastoon, koska illalla hyllyyn jääneet kakut menevät hukkaan. Älä aloita kakkua, jos uunijonossa on jo 2 taikinaa. Vatkaa kermaa suunnilleen yhtä monta annosta kuin linjalla on kakkuja tulossa päällystykseen, ei enempää. Tilaa raaka-ainetta, kun varastossa on alle kolmannes sen maksimista eikä sitä ole tulossa. Kello 14 jälkeen (2 tuntia ennen sulkemista) ei tilata enää mitään. Pura laituri aina, kun siellä on lavoja. Tilassa "toiminnot_nyt" kertoo, mitkä toiminnot ovat juuri nyt mahdollisia, ja "pullonkaulat" kertoo linjan ongelmat ja korjaukset. Kenttä "edellinen" kertoo, miten edelliset toimenpiteesi onnistuivat.`;
 
 function aiSys() { return AI_SYS.replace('{TARPEET}', AI.hints ? 'Kenttä "tarpeet" on pelin laskema lista tärkeimmistä toimenpiteistä tärkeysjärjestyksessä. Toteuta yleensä niistä 1–4 ensimmäistä, ellei sinulla ole parempaa syytä.\n\n' : ''); }
 function aiHas(names, m) { return names.includes(m) || names.includes(m + ':latest'); }
@@ -1398,17 +1400,18 @@ function aiNeeds() {
   const N = [], C = G.cakes, busy = ty => S.tasks.some(x => x.type === ty) || (S.cart.task && S.cart.task.type === ty);
   const ordOk = k => !aiOrderStop() && !orderBlock(INGK[k]);
   const cold = S.dock.filter(p => p.cold).sort((a, b) => a.life - b.life)[0];
-  if (cold && !busy('unload')) N.push(`pura_laituri: kylmälava ${cold.k} pilaantuu ${Math.ceil(cold.life)} s:n päästä`);
+  const unloadFirst = S.tasks[0] && S.tasks[0].type === 'unload' || S.cart.task && S.cart.task.type === 'unload' && !S.cart.load.length;
+  if (cold && !unloadFirst) N.push(`ENSISIJAINEN pura_laituri: kylmälava ${cold.k} pilaantuu ${Math.ceil(cold.life)} s:n päästä`);
+  const warm = G.portions.filter(p => !p.fridge).length, room = fridgeCap() - fridgeUsed();
+  if (warm > 1 && room > 0) N.push(`ENSISIJAINEN kylmakaappiin vaahto: valmiina ${warm} lämmintä vaahtoannosta, vie ${Math.min(warm - 1, room)} kylmäkaappiin (jätä 1 päällystykseen), muuten ne härskiintyvät`);
+  const tin = C.filter(c => c.stage === 'ovenQ' && !c.fridge && c.life < 22).length;
+  if (tin && room > (warm > 1 ? warm - 1 : 0)) N.push('ENSISIJAINEN kylmakaappiin taikina: uunia odottava taikina lässähtää pian');
   const uncoated = C.filter(c => ['fill', 'mixQ', 'mix', 'pourQ', 'pour', 'ovenQ', 'bake', 'coolQ', 'cool', 'coatQ'].includes(c.stage));
   const cream = G.portions.length + G.whips.length, gap = uncoated.length - cream;
   if (gap > 0) {
     if (G.stock.kerma >= 1) N.push(`vatkaa_kerma: ${uncoated.length} kakkua tarvitsee kermavaahdon, mutta vaahtoa on valmiina ${G.portions.length} ja vatkaimessa ${G.whips.length}. Vatkaa kermaa ${gap} kertaa (voit laittaa saman toiminnon useamman kerran)`);
     else if (!incoming('kerma') && ordOk('kerma')) N.push('tilaa kerma: kerma on loppu, eikä vaahtoa voi tehdä');
   }
-  const warm = G.portions.filter(p => !p.fridge).length, room = fridgeCap() - fridgeUsed();
-  if (warm > 1 && room > 0) N.push(`kylmakaappiin vaahto: valmiina ${warm} lämmintä vaahtoannosta, vie ${Math.min(warm - 1, room)} kylmäkaappiin (jätä 1 päällystykseen), muuten ne härskiintyvät`);
-  const tin = C.filter(c => c.stage === 'ovenQ' && !c.fridge && c.life < 22).length;
-  if (tin && room > (warm > 1 ? warm - 1 : 0)) N.push('kylmakaappiin taikina: uunia odottava taikina lässähtää pian');
   for (const t of ['s', 'm']) {
     const k = TYPES[t].top, n = uncoated.filter(c => c.type === t).length;
     if (n > G.stock[k] && !incoming(k) && ordOk(k)) N.push(`tilaa ${k}: ${n} ${TYPES[t].name}a tulossa, ${k}a varastossa vain ${G.stock[k]}`);
@@ -1481,7 +1484,11 @@ function aiDo(a) {
     why = orderBlock(i); orderIng(i); return { ok: changed(), txt: `tilaa ${i.e}`, why };
   }
   const queued = ty => S.tasks.some(x => x.type === ty) || (S.cart.task && S.cart.task.type === ty && !(ty === 'unload' && S.cart.load.length));
-  if (t === 'pura_laituri') { if (queued('unload')) return { ok: false, txt: '📥 pura', why: 'purku on jo kärryn jonossa' }; addTask('unload'); return { ok: changed(), txt: '📥 pura', why: 'ei lavoja tai jono täynnä' }; }
+  if (t === 'pura_laituri') {
+    const coldDock = S.dock.some(p => p.cold), qi = S.tasks.findIndex(x => x.type === 'unload');
+    if (coldDock && qi > 0) { S.tasks.unshift(S.tasks.splice(qi, 1)[0]); return { ok: true, txt: '📥 pura ensin' }; }
+    if (queued('unload')) return { ok: false, txt: '📥 pura', why: 'purku on jo kärryn jonossa' };
+    addTask('unload'); if (coldDock && S.tasks.length > 1 && S.tasks[S.tasks.length - 1].type === 'unload') S.tasks.unshift(S.tasks.pop()); return { ok: changed(), txt: '📥 pura', why: 'ei lavoja tai jono täynnä' }; }
   if (t === 'vie_laiturille') { if (queued('ship')) return { ok: false, txt: '📤 vie', why: 'vienti on jo kärryn jonossa' }; addTask('ship'); return { ok: changed(), txt: '📤 vie', why: 'ei avoimia tilauksia tai jono täynnä' }; }
   if (t === 'kampanja') { const n = shelfN(); sale(); return { ok: n > 0, txt: '🏷️ kampanja', why: 'hylly tyhjä' }; }
   if (t === 'pikakorjaus') {
