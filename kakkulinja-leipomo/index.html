@@ -255,9 +255,9 @@
         <li><b>🚛 Tukkutilaus:</b> auto tuo raaka-aineet lavoina <b>lastaussillalle</b>. ⚡ Pikatoimitus on nopeampi mutta maksaa 8 € lisää.</li>
         <li><b>🛒 Kärry</b> vie lavat laiturilta varastoon (P tai klikkaa lavaa). Vasta varastossa olevia aineita voi käyttää. Kylmätuotteet (🥚🥛🍓) pilaantuvat laiturilla 40 s:ssa.</li>
         <li>Laiturilla on rajallisesti tilaa. Jos se on täynnä, auto ei pääse purkamaan.</li>
-        <li><b>📋 Ennakkotilaukset</b> lähtevät pakettiautolla laiturilta tiettyyn aikaan. Vie kakut myymälän hyllyltä laiturille kärryllä (V tai klikkaa hyllyä). Vajaa tilaus vie tähden.</li>
+        <li><b>📋 Ennakkotilaukset</b> lähtevät pakettiautolla laiturilta tiettyyn aikaan. Vie kakut myymälän hyllyltä laiturille kärryllä (V tai klikkaa hyllyä). Vajaasta tilauksesta leipomo menettää maineen tähden.</li>
         <li><b>🔥 Ruuhkatunti</b> noin klo 11.30–13. Illalla hyllyyn jääneet kakut menevät hukkaan, joten myy ne <b>🏷️ kampanjalla</b> −50 %.</li>
-        <li>Kakku 40 € (+10 € tippi nopeasta palvelusta), ennakkotilaus 45 €/kakku. Tyhjin käsin lähtenyt asiakas vie tähden. 5 päivää.</li>
+        <li>Kakku 40 € (+10 € tippi nopeasta palvelusta), ennakkotilaus 45 €/kakku. Jokaisesta tyhjin käsin lähteneestä asiakkaasta leipomo menettää maineen tähden. 5 päivää.</li>
       </ul>
     </div>
     <label>Vaikeustaso</label>
@@ -1378,7 +1378,7 @@ const AI_SCHEMA = {
 };
 const AI_SYS = `Olet leipomon tuotantopäällikkö pelissä Kakkulinja. Saat linjan tilan JSON-muodossa ja päätät 0–4 toimenpidettä kerrallaan. Vastaa vain JSON: {"perustelu": "1–2 lyhyttä lausetta suomeksi", "toimenpiteet": [{"toiminto": "...", "kohde": "..."}]}.
 
-Tavoite: palvele asiakkaat ennen kuin kärsivällisyys loppuu (tyhjin käsin lähtenyt asiakas vie tähden, 0 tähteä = peli päättyy), toimita ennakkotilaukset ajallaan ja pidä kassa plussalla.
+Tavoite: palvele asiakkaat ennen kuin heidän kärsivällisyytensä loppuu, toimita ennakkotilaukset ajallaan ja pidä kassa plussalla. Maineen tähdet (kenttä leipomon_maine_tähdet) ovat LEIPOMON, eivät asiakkaan: aina kun asiakas lähtee ilman kakkua tai ennakkotilaus lähtee vajaana, leipomo menettää yhden tähden. Kun leipomolla on 0 tähteä, peli päättyy. Lähtenyttä asiakasta ei voi enää palvella, joten keskity jonossa oleviin asiakkaisiin, joiden lähtee_s on pienin.
 
 Prosessi: kakku = astiaan 🍬1 + 🌾2 + 🥚3 → vatkain → vuoka → uuni (1 kerrallaan, pullonkaula) → jäähdytysteline → päällystys (vie 1 kermavaahtoannoksen + 🍫 suklaan tai 🍓 marjat) → pakkaus (vie 📦 laatikon) → asiakkaalle tai hyllyyn. Kermavaahto tehdään erikseen vatkaimella (1 kerma = 1 annos), ja se härskiintyy 45 s:ssa. Uunia odottava taikina lässähtää 40 s:ssa. Raaka-aineet tilataan tukusta: auto tuo lavan laiturille, ja kärry pitää käskeä purkamaan laituri varastoon, vasta sitten aineet ovat käytössä. Kylmälavat pilaantuvat laiturilla 40 s:ssa. Ennakkotilauksen kakut pitää viedä kärryllä hyllystä laiturille ennen lähtöä.
 
@@ -1398,7 +1398,7 @@ TÄRKEÄÄ: Erota KERMA (raaka-aine varastossa, kenttä varasto.kerma_raaka_aine
 
 {TARPEET}Pilaantuvien tavaroiden hoitaminen on AINA ensisijaista: pura kylmälavat (munat, kerma, marjat) laiturilta heti, vie ylimääräinen kermavaahto ja lässähtämässä oleva taikina kylmäkaappiin ennen mitään muuta. Heti niiden jälkeen tärkeimpiä ovat ennakkotilaukset, koska ne ovat isoja ja hyviä asiakkaita: aloita niihin tarvittavat kakut ensin ja vie valmiit kakut laiturille hyvissä ajoin ennen lähtöä. Tarpeet, jotka alkavat sanalla ENSISIJAINEN, tehdään ensin.
 
-Ohjeita: Tee kakkuja myös etukäteen hyllyyn, vaikka asiakasta ei vielä ole: pidä hyllyssä tai tekeillä noin 1–2 kumpaakin lajia (ruuhkatunnilla enemmän), sillä kakun valmistus kestää noin 45 s ja asiakas ehtii odottaa vain rajallisesti. Jos valmista kermavaahtoa on enemmän kuin 1 annos, vie ylimääräiset kylmäkaappiin (kylmakaappiin vaahto, kerran per annos). Päivän viimeisellä minuutilla älä tee varastoon, koska illalla hyllyyn jääneet kakut menevät hukkaan. Älä aloita kakkua, jos uunijonossa on jo 2 taikinaa. Vatkaa kermaa suunnilleen yhtä monta annosta kuin linjalla on kakkuja tulossa päällystykseen, ei enempää. Tilaa raaka-ainetta, kun varastossa on alle kolmannes sen maksimista eikä sitä ole tulossa. Kello 14 jälkeen (2 tuntia ennen sulkemista) ei tilata enää mitään. Pura laituri aina, kun siellä on lavoja. Tilassa "toiminnot_nyt" kertoo, mitkä toiminnot ovat juuri nyt mahdollisia, ja "pullonkaulat" kertoo linjan ongelmat ja korjaukset. Kenttä "edellinen" kertoo, miten edelliset toimenpiteesi onnistuivat.`;
+Ohjeita: Käytä kaikki vapaat astiat: jos astioita on vapaana 2, aloita samalla kertaa 2 kakkua (toista aloita_kakku). Tee kakkuja myös etukäteen hyllyyn, vaikka asiakasta ei vielä ole: pidä hyllyssä tai tekeillä noin 2 kumpaakin lajia (ruuhkatunnilla 3), sillä kakun valmistus kestää noin 45 s ja asiakas ehtii odottaa vain rajallisesti. Jos valmista kermavaahtoa on enemmän kuin 1 annos, vie ylimääräiset kylmäkaappiin (kylmakaappiin vaahto, kerran per annos). Päivän viimeisellä minuutilla älä tee varastoon, koska illalla hyllyyn jääneet kakut menevät hukkaan. Älä aloita kakkua, jos uunijonossa on jo 2 taikinaa. Vatkaa kermaa suunnilleen yhtä monta annosta kuin linjalla on kakkuja tulossa päällystykseen, ei enempää. Tilaa raaka-ainetta, kun varastossa on alle kolmannes sen maksimista eikä sitä ole tulossa. Kello 14 jälkeen (2 tuntia ennen sulkemista) ei tilata enää mitään. Pura laituri aina, kun siellä on lavoja. Tilassa "toiminnot_nyt" kertoo, mitkä toiminnot ovat juuri nyt mahdollisia, ja "pullonkaulat" kertoo linjan ongelmat ja korjaukset. Kenttä "edellinen" kertoo, miten edelliset toimenpiteesi onnistuivat.`;
 
 function aiSys() { return AI_SYS.replace('{TARPEET}', AI.hints ? 'Kenttä "tarpeet" on pelin laskema lista tärkeimmistä toimenpiteistä tärkeysjärjestyksessä. Toteuta yleensä niistä 1–4 ensimmäistä, ellei sinulla ole parempaa syytä.\n\n' : ''); }
 function aiHas(names, m) { return names.includes(m) || names.includes(m + ':latest'); }
@@ -1458,12 +1458,17 @@ function aiNeeds() {
     const need = S.orders.filter(o => o.type === t).length + prNeed - G.shelf[t] - C.filter(c => c.type === t).length;
     if (need > 0 && !cb && ovenQ < 2) N.push(`aloita_kakku ${LAJI[t]}: ${need} ${TYPES[t].name}a puuttuu asiakkailta tai ennakkotilauksilta`);
   }
-  // varastoon etukäteen: pieni puskuri kumpaakin lajia, ruuhkassa isompi, ei enää lopussa
-  const left = S.len - S.t, buf = left < 70 ? 0 : rush() || S.t / S.len > 0.36 && S.t / S.len < 0.62 ? 2 : 1;
-  if (!cb && ovenQ < 2 && !N.some(x => x.startsWith('aloita_kakku'))) {
-    const have = t => G.shelf[t] - G.res[t] + C.filter(c => c.type === t).length - S.orders.filter(o => o.type === t).length;
-    const t = have('s') <= have('m') ? 's' : 'm';
-    if (have(t) < buf) N.push(`aloita_kakku ${LAJI[t]}: tee etukäteen hyllyyn, jotta seuraava asiakas saa kakun heti (valmiina tai tekeillä ${Math.max(0, have(t))}, tavoite ${buf} kumpaakin lajia)`);
+  // varastoon etukäteen: täytä vapaat astiat, kunnes kumpaakin lajia on valmiina tai tekeillä tavoitteen verran
+  const left = S.len - S.t, buf = left < 70 ? 0 : rush() || S.t / S.len > 0.36 && S.t / S.len < 0.62 ? 3 : 2;
+  let bowlsLeft = Math.min(freeBowls(), ...Object.keys(RECIPE).map(k => Math.floor(G.stock[k] / RECIPE[k]))) - N.filter(x => x.includes('aloita_kakku')).length;
+  if (ovenQ < 2) {
+    const vh = { s: 0, m: 0 }, have = t => G.shelf[t] - G.res[t] + C.filter(c => c.type === t).length - S.orders.filter(o => o.type === t).length + vh[t];
+    while (bowlsLeft > 0) {
+      const t = have('s') <= have('m') ? 's' : 'm';
+      if (have(t) >= buf) break;
+      N.push(`aloita_kakku ${LAJI[t]}: tee etukäteen hyllyyn (valmiina tai tekeillä ${Math.max(0, have(t))}, tavoite ${buf} kumpaakin lajia), astioita on vapaana`);
+      vh[t]++; bowlsLeft--;
+    }
   }
   if (cb && cb !== 'Ei vapaita astioita') { const k = Object.keys(RECIPE).find(k => G.stock[k] < RECIPE[k]); if (k && !incoming(k) && ordOk(k)) N.push(`tilaa ${k}: ${k} loppu, uutta kakkua ei voi aloittaa`); }
   for (const ing of ING) { const k = ing.k; if (G.stock[k] < G.cap[k] / 3 && !incoming(k) && ordOk(k) && !N.some(x => x.startsWith('tilaa ' + k))) N.push(`tilaa ${k}: ${k === 'kerma' ? 'kerma-raaka-ainetta (ei vaahtoa) ' : ''}varastossa ${G.stock[k]}/${G.cap[k]}, alle kolmannes, tilaa ajoissa`); }
@@ -1482,7 +1487,7 @@ function aiState() {
   return {
     ...(AI.hints ? { tarpeet: aiNeeds() } : {}),
     kello: fmtClock(S.t, S.len), päivä: `${G.day}/${DAYS}`, ovet_suljetaan_s: Math.max(0, Math.round(S.len - S.t)), ruuhkatunti: rush(),
-    kassa_eur: G.money, maine_tähdet: G.rep,
+    kassa_eur: G.money, leipomon_maine_tähdet: G.rep,
     asiakkaat_jonossa: S.orders.map(o => ({ haluaa: LAJI[o.type], lähtee_s: Math.ceil(o.left) })),
     ennakkotilaukset: S.pres.map(p => ({ tilaaja: p.who, laji: LAJI[p.type], koko: p.size, laiturilla: p.ready, matkalla: p.coming, hyllyssä_varattuna: p.res, lähtee_s: Math.ceil(p.due - S.t) })),
     hylly: { suklaa: G.shelf.s, marja: G.shelf.m },
@@ -1681,7 +1686,7 @@ async function aiShop(st, botl) {
   box.style.display = 'block'; box.innerHTML = '🤖 Tekoäly analysoi päivän pullonkauloja ja päättää hankinnoista…'; btn.disabled = true;
   const bot = Object.fromEntries(Object.entries(botl || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, Math.round(v)]));
   const state = {
-    päättynyt_päivä: `${G.day}/${DAYS}`, kassa_eur: G.money, maine_tähdet: G.rep,
+    päättynyt_päivä: `${G.day}/${DAYS}`, kassa_eur: G.money, leipomon_maine_tähdet: G.rep,
     tulos: { myydyt: st.sold, tyhjin_käsin_lähteneet: st.missed, ennakkotilaukset_ajallaan: `${st.preOk}/${st.preAll}`, hukka_eur: st.waste, pikakorjauksia: st.fixes },
     pullonkaulat_sekunteina: bot,
     hankinnat: UPG.map(u => ({ avain: u.k, nimi: u.name, kuvaus: u.desc, hinta_eur: u.cost, omistettu: `${upgLevel(u)}/${u.max}`, voi_ostaa: upgLevel(u) < u.max && G.money - u.cost >= AI_RESERVE })),
