@@ -1394,7 +1394,7 @@ Toiminnot:
 - pikatoimitus, kohde "paalle" tai "pois" (tukku 60 % nopeampi, +8 €/tilaus)
 - odota (ei tehdä mitään)
 
-TÄRKEÄÄ: Erota KERMA (raaka-aine varastossa, kenttä varasto.kerma_raaka_aine) ja KERMAVAAHTO (valmis tuote, kenttä kermavaahto_valmis_tuote). Vähissä oleva kerma-raaka-aine korjataan TILAAMALLA kermaa, ei vatkaamalla. Vatkaa vain, jos kakkuja on tulossa päällystykseen enemmän kuin vaahtoannoksia on valmiina tai tekeillä. Ylimääräinen vaahto härskiintyy. Jokainen kakku tarvitsee päällystyksessä yhden kermavaahtoannoksen. Vaahtoa ei synny itsestään, vaan sinun on käskettävä vatkaa_kerma, yksi annos kerrallaan. Kun aloitat kakun, vatkaa myös kermaa sille. Jos vaahtoa ei ole, koko linja pysähtyy päällystykseen.
+TÄRKEÄÄ: Erota KERMA (raaka-aine varastossa, kenttä varasto.kerma_raaka_aine) ja KERMAVAAHTO (valmis tuote, kenttä kermavaahto_valmis_tuote). Vähissä oleva kerma-raaka-aine korjataan TILAAMALLA kermaa, ei vatkaamalla. Kakun ALOITTAMISEEN tarvitaan vain sokeri, jauhot ja munat. Kerma-raaka-aineen loppuminen EI estä kakun aloittamista: kakku tarvitsee vaahtoa vasta päällystyksessä noin 30 s myöhemmin, ja vaahtoa voi olla jo valmiina lämpimänä tai kylmäkaapissa (kermavaahto_valmis_tuote.käytettävissä_yhteensä). Jos kerma on lopussa, tilaa sitä ja jatka kakkujen aloittamista. Vatkaa vain, jos kakkuja on tulossa päällystykseen enemmän kuin vaahtoannoksia on valmiina tai tekeillä. Ylimääräinen vaahto härskiintyy. Jokainen kakku tarvitsee päällystyksessä yhden kermavaahtoannoksen. Vaahtoa ei synny itsestään, vaan sinun on käskettävä vatkaa_kerma, yksi annos kerrallaan. Kun aloitat kakun, vatkaa myös kermaa sille. Jos vaahtoa ei ole, koko linja pysähtyy päällystykseen.
 
 {TARPEET}Pilaantuvien tavaroiden hoitaminen on AINA ensisijaista: pura kylmälavat (munat, kerma, marjat) laiturilta heti, vie ylimääräinen kermavaahto ja lässähtämässä oleva taikina kylmäkaappiin ennen mitään muuta. Heti niiden jälkeen tärkeimpiä ovat ennakkotilaukset, koska ne ovat isoja ja hyviä asiakkaita: aloita niihin tarvittavat kakut ensin ja vie valmiit kakut laiturille hyvissä ajoin ennen lähtöä. Tarpeet, jotka alkavat sanalla ENSISIJAINEN, tehdään ensin.
 
@@ -1487,14 +1487,14 @@ function aiState() {
     ennakkotilaukset: S.pres.map(p => ({ tilaaja: p.who, laji: LAJI[p.type], koko: p.size, laiturilla: p.ready, matkalla: p.coming, hyllyssä_varattuna: p.res, lähtee_s: Math.ceil(p.due - S.t) })),
     hylly: { suklaa: G.shelf.s, marja: G.shelf.m },
     linja: line,
-    kermavaahto_valmis_tuote: { lämpimiä_annoksia: G.portions.filter(p => !p.fridge).length, kylmäkaapissa: G.portions.filter(p => p.fridge).length, vatkaimessa_tai_jonossa: G.whips.length, kakkuja_tulossa_päällystykseen: G.cakes.filter(c => ['fill', 'mixQ', 'mix', 'pourQ', 'pour', 'ovenQ', 'bake', 'coolQ', 'cool', 'coatQ'].includes(c.stage)).length, vanhin_härskiintyy_s: G.portions.filter(p => !p.fridge).reduce((a, p) => Math.min(a, Math.ceil(p.life)), 999) },
+    kermavaahto_valmis_tuote: { käytettävissä_yhteensä: G.portions.length, lämpimiä_annoksia: G.portions.filter(p => !p.fridge).length, kylmäkaapissa: G.portions.filter(p => p.fridge).length, vatkaimessa_tai_jonossa: G.whips.length, kakkuja_tulossa_päällystykseen: G.cakes.filter(c => ['fill', 'mixQ', 'mix', 'pourQ', 'pour', 'ovenQ', 'bake', 'coolQ', 'cool', 'coatQ'].includes(c.stage)).length, vanhin_härskiintyy_s: G.portions.filter(p => !p.fridge).reduce((a, p) => Math.min(a, Math.ceil(p.life)), 999) },
     kapasiteetti: { astioita_vapaana: freeBowls(), vatkaimia: G.mixers, jäähdytyspaikkoja_vapaana: G.racks - rackUsed(), kylmäkaappi: `${fridgeUsed()}/${fridgeCap()}` },
     rikki: { uuni: fx('oven') ? Math.ceil(fx('oven').tm) + ' s' : 'ei', vatkain: fx('mixer') ? Math.ceil(fx('mixer').tm) + ' s' : 'ei' },
     varasto,
     laituri: { lavat: S.dock.map(p => p.k + (p.cold ? ` (pilaantuu ${Math.ceil(p.life)} s)` : '')), paikkoja: G.dockCap },
     kärry: { tila: cartStatus(), jonossa: S.tasks.map(t => t.type === 'unload' ? 'pura_laituri' : 'vie_laiturille') },
     pikatoimitus: pika, tilaukset_sallittu: !aiOrderStop(),
-    toiminnot_nyt: { aloita_kakku: cb || 'ok', vatkaa_kerma: wb || (aiFoamGap() <= 0 ? 'EI: kermavaahtoa on jo tarpeeksi' : 'ok'), kampanja: shelfN() ? 'ok' : 'hylly tyhjä', pura_laituri: S.dock.length || S.deliv.length ? 'ok' : 'ei lavoja', vie_laiturille: S.pres.some(pr => pr.ready + pr.coming < pr.size) ? 'ok' : 'ei avoimia ennakkotilauksia' },
+    toiminnot_nyt: { aloita_kakku: cb || 'ok (aloitus vie vain 🍬1 🌾2 🥚3, kermaa ei tarvita aloitukseen)', vatkaa_kerma: wb || (aiFoamGap() <= 0 ? 'EI: kermavaahtoa on jo tarpeeksi' : 'ok'), kampanja: shelfN() ? 'ok' : 'hylly tyhjä', pura_laituri: S.dock.length || S.deliv.length ? 'ok' : 'ei lavoja', vie_laiturille: S.pres.some(pr => pr.ready + pr.coming < pr.size) ? 'ok' : 'ei avoimia ennakkotilauksia' },
     pullonkaulat: DIAG.list.slice(0, 4).map(d => `${d.msg}. Korjaus: ${d.fix}`),
     edellinen: aiRun.prev,
   };
