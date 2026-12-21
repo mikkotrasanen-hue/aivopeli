@@ -768,7 +768,11 @@ function update(dt) {
   const spoiled = G.portions.filter(p => p.life <= 0 || p.flife <= 0).length;
   if (spoiled) { G.portions = G.portions.filter(p => p.life > 0 && !(p.flife <= 0)); S.stat.spoiled += spoiled; G.total.spoiled += spoiled; S.stat.waste += spoiled * WASTE.cream; banner('🤢 Kermavaahto härskiintyi! Vatkaa vähemmän kerralla', 'spoil'); }
 
-  // asiakkaat
+  // asiakkaat: hyllyyn palanneet kakut (esim. ennakkotilauksesta vapautuneet) jonossa odottaville
+  for (const t of ['s', 'm']) while (G.shelf[t] > 0) {
+    const o = S.orders.filter(o => o.type === t).sort((a, b) => a.left - b.left)[0]; if (!o) break;
+    G.shelf[t]--; S.orders = S.orders.filter(x => x !== o); sell(o); banner(`${o.who} sai ${TYPES[t].e} kakkunsa hyllystä!`);
+  }
   for (const o of S.orders) o.left -= dt;
   const gone = S.orders.filter(o => o.left <= 0);
   if (gone.length) {
@@ -1364,20 +1368,29 @@ $('againBtn').onclick = () => { initAudio(); newGame(); };
 $('menuBtn').onclick = showMenu;
 
 /* ---------- AI-ohjaaja (Ollama) ---------- */
-const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '21.12. klo 21.00';
+const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '21.12. klo 21.20';
 const AI = Object.assign({ on: false, url: 'http://localhost:11434', model: 'gemma3', every: 5, wait: true, hints: true }, store.get(K_AI, {}));
 const aiRun = { busy: false, next: 0, log: [], err: '', help: '', ctrl: null, calls: 0, ok: 0, ms: 0, prev: null };
 const PAGE_ORIGIN = /^https?:/.test(location.origin) ? location.origin : 'https://mikkotrasanen-hue.github.io';
 const AI_ACTS = ['aloita_kakku', 'vatkaa_kerma', 'tilaa', 'pura_laituri', 'vie_laiturille', 'kampanja', 'pikakorjaus', 'kylmakaappiin', 'pikatoimitus', 'odota'];
-const AI_SCHEMA = {
-  type: 'object',
-  properties: {
-    toimenpiteet: { type: 'array', maxItems: 6, items: { type: 'object', properties: { toiminto: { type: 'string', enum: AI_ACTS }, kohde: { type: 'string', enum: ['', 'suklaa', 'marja', 'sokeri', 'jauhot', 'laatikot', 'munat', 'kerma', 'marjat', 'vaahto', 'taikina', 'uuni', 'vatkain', 'paalle', 'pois'] } }, required: ['toiminto', 'kohde'] } },
-    perustelu: { type: 'string' },
-  },
-  required: ['toimenpiteet', 'perustelu'],
-};
-const AI_SYS = `Olet leipomon tuotantopäällikkö pelissä Kakkulinja. Saat linjan tilan JSON-muodossa. Vastaa vain JSON: {"toimenpiteet": [{"toiminto": "...", "kohde": "..."}], "perustelu": "yksi lyhyt lause"}. Kirjoita ENSIN kaikki toimenpiteet (0–6), sitten perustelu, joka kuvaa juuri ne. Kaikki, mitä perustelussa sanot tekeväsi, pitää olla toimenpiteissä.
+function aiSchema(valid) {   // vastausmuoto sallii vain juuri nyt mahdolliset käskyt
+  return { type: 'object', properties: { toimenpiteet: { type: 'array', maxItems: 6, items: { type: 'string', enum: valid } }, perustelu: { type: 'string' } }, required: ['toimenpiteet', 'perustelu'] };
+}
+function aiValid() {
+  const v = [], q = ty => S.tasks.some(x => x.type === ty) || S.cart.task && S.cart.task.type === ty && !(ty === 'unload' && S.cart.load.length);
+  if (G.portions.some(p => !p.fridge) && fridgeUsed() < fridgeCap()) v.push('kylmakaappiin vaahto');
+  if (G.cakes.some(c => c.stage === 'ovenQ' && !c.fridge) && fridgeUsed() < fridgeCap()) v.push('kylmakaappiin taikina');
+  if (S.dock.length && (!q('unload') || S.dock.some(p => p.cold) && S.tasks.findIndex(x => x.type === 'unload') > 0)) v.push('pura_laituri');
+  if (!whipBlock() && aiFoamGap() > 0) v.push('vatkaa_kerma');
+  if (S.pres.some(pr => pr.ready + pr.coming < pr.size) && (G.res.s + G.res.m + G.shelf.s + G.shelf.m) > 0 && !q('ship')) v.push('vie_laiturille');
+  if (!cakeBlock()) v.push('aloita_kakku suklaa', 'aloita_kakku marja');
+  for (const i of ING) if (!aiOrderStop(i.k) && !orderBlock(i) && !S.dock.some(p => p.k === i.k) && aiNeedOrder(i)) v.push('tilaa ' + i.k);   // Mikon sääntö: vain kun alle 1/3 tai loppumassa
+  for (const b of S.broken) if (!b.paid && G.money >= FIX_COST) v.push('pikakorjaus ' + (b.what === 'oven' ? 'uuni' : 'vatkain'));
+  if (shelfN() > 0 && S.t > S.len * 0.75) v.push('kampanja');
+  v.push(pika ? 'pikatoimitus pois' : 'pikatoimitus paalle', 'odota');
+  return v;
+}
+const AI_SYS = `Olet leipomon tuotantopäällikkö pelissä Kakkulinja. Saat linjan tilan JSON-muodossa. Vastaa vain JSON: {"toimenpiteet": ["vatkaa_kerma", "tilaa sokeri", ...], "perustelu": "yksi lyhyt lause"}. Toimenpiteiksi kelpaavat vain kentän sallitut_käskyt_nyt käskyt sellaisinaan; muut eivät ole juuri nyt mahdollisia. Saman käskyn voi antaa useamman kerran. Kirjoita ENSIN kaikki toimenpiteet (0–6), sitten perustelu, joka kuvaa juuri ne. Kaikki, mitä perustelussa sanot tekeväsi, pitää olla toimenpiteissä.
 
 Tavoite: palvele asiakkaat ennen kuin heidän lähtee_s loppuu ja toimita ennakkotilaukset ajallaan. Maineen tähdet ovat LEIPOMON: leipomo menettää tähden, kun asiakas lähtee ilman kakkua tai ennakkotilaus lähtee vajaana. 0 tähteä = peli päättyy.
 
@@ -1385,7 +1398,7 @@ Laiturilla olevat lavat EIVÄT ole käytössä: jos laituri.odottaa_purkua ei ol
 
 Prosessi: kakun aloitus vie vain 1 sokeri, 2 jauhot ja 3 munat → vatkain → vuoka → uuni → jäähdytys → päällystys (vie 1 kermavaahtoannoksen + suklaan tai marjat) → pakkaus (laatikko) → asiakas tai hylly. Tukkutilaus tuo lavan laiturille; aineet ovat käytössä vasta, kun kärry on purkanut lavan varastoon. Ennakkotilauksen kakut kärry vie hyllystä laiturille.
 
-Toiminnot (kohde aina mukaan, tyhjä "" jos ei tarvita):
+Käskyt (muoto "toiminto kohde"):
 - aloita_kakku: "suklaa" tai "marja"
 - vatkaa_kerma: "" (yksi kermavaahtoannos)
 - tilaa: sokeri, jauhot, suklaa, laatikot, munat, kerma, marjat
@@ -1455,6 +1468,12 @@ function aiNeeds() {
   // linja seis kermavaahdon puutteeseen: vatkaus heti pilaantuvien jälkeen
   const coatWait = C.filter(c => c.stage === 'coatQ').length, foamNow = G.portions.length + G.whips.length;
   if (coatWait > 0 && foamNow < coatWait && G.stock.kerma >= 1) N.push(`ENSISIJAINEN vatkaa_kerma: LINJA SEIS, ${coatWait} kakkua odottaa päällystystä eikä kermavaahtoa ole (valmiina ${G.portions.length}, vatkaimessa ${G.whips.length}). Vatkaa ${Math.max(coatWait - foamNow, aiFoamGap())} kertaa`);
+  const uncoated = C.filter(c => ['fill', 'mixQ', 'mix', 'pourQ', 'pour', 'ovenQ', 'bake', 'coolQ', 'cool', 'coatQ'].includes(c.stage));
+  const cream = G.portions.length + G.whips.length, gap = uncoated.length - cream;
+  if (gap > 0 && !N.some(x => x.includes('vatkaa_kerma: LINJA SEIS'))) {
+    if (G.stock.kerma >= 1) N.push(`vatkaa_kerma: ${uncoated.length} kakkua tarvitsee kermavaahdon, mutta vaahtoa on valmiina ${G.portions.length} ja vatkaimessa ${G.whips.length}. Vatkaa kermaa ${gap} kertaa (voit laittaa saman toiminnon useamman kerran)`);
+    else if (!incoming('kerma') && ordOk('kerma')) N.push('tilaa kerma: kerma (raaka-aine) on loppu, eikä vaahtoa voi tehdä');
+  }
   // ennakkotilaukset: isoja asiakkaita, heti pilaantuvien jälkeen
   for (const t of ['s', 'm']) {
     const prs = S.pres.filter(p => p.type === t).sort((a, b) => a.due - b.due);
@@ -1467,12 +1486,6 @@ function aiNeeds() {
   if (shipable > 0 && !busy('ship')) N.push(`ENSISIJAINEN vie_laiturille: ${shipable} kakkua voidaan viedä ennakkotilauksille laiturille`);
   for (const ing of ING) { const k = ing.k, why = aiNeedOrder(ing); if (why && !incoming(k) && ordOk(k) && !N.some(x => x.startsWith('tilaa ' + k))) N.push(`tilaa ${k}: ${k === 'kerma' ? 'kerma-raaka-ainetta (ei vaahtoa) ' : ''}${why}, tilaa nyt`); }
   if (S.dock.length && !cold && !outPal && !busy('unload')) N.push(`pura_laituri: laiturilla ${S.dock.length} lavaa, aineet eivät ole käytössä ennen purkua`);
-  const uncoated = C.filter(c => ['fill', 'mixQ', 'mix', 'pourQ', 'pour', 'ovenQ', 'bake', 'coolQ', 'cool', 'coatQ'].includes(c.stage));
-  const cream = G.portions.length + G.whips.length, gap = uncoated.length - cream;
-  if (gap > 0 && !N.some(x => x.includes('vatkaa_kerma: LINJA SEIS'))) {
-    if (G.stock.kerma >= 1) N.push(`vatkaa_kerma: ${uncoated.length} kakkua tarvitsee kermavaahdon, mutta vaahtoa on valmiina ${G.portions.length} ja vatkaimessa ${G.whips.length}. Vatkaa kermaa ${gap} kertaa (voit laittaa saman toiminnon useamman kerran)`);
-    else if (!incoming('kerma') && ordOk('kerma')) N.push('tilaa kerma: kerma (raaka-aine) on loppu, eikä vaahtoa voi tehdä');
-  }
   for (const t of ['s', 'm']) {
     const k = TYPES[t].top, n = uncoated.filter(c => c.type === t).length;
     if (n > G.stock[k] && !incoming(k) && ordOk(k)) N.push(`tilaa ${k}: ${n} ${TYPES[t].name}a tulossa, ${k}a varastossa vain ${G.stock[k]}`);
@@ -1481,7 +1494,8 @@ function aiNeeds() {
   for (const t of ['s', 'm']) {
     const prNeed = S.pres.filter(p => p.type === t).reduce((a, p) => a + p.size - p.ready - p.coming - p.res, 0);
     const need = S.orders.filter(o => o.type === t).length + prNeed - G.shelf[t] - C.filter(c => c.type === t).length;
-    if (need > 0 && !cb && ovenQ < 2) N.push(`aloita_kakku ${LAJI[t]}: ${need} ${TYPES[t].name}a puuttuu asiakkailta tai ennakkotilauksilta`);
+    const urgent = S.orders.filter(o => o.type === t).some(o => o.left < 60) && !C.some(c => c.type === t);
+    if (need > 0 && !cb && (ovenQ < 2 || urgent)) N.push(`${urgent ? 'ENSISIJAINEN ' : ''}aloita_kakku ${LAJI[t]}: ${need} ${TYPES[t].name}a puuttuu asiakkailta${urgent ? ', asiakas odottaa eikä yhtään ole tekeillä' : ' tai ennakkotilauksilta'}`);
   }
   // varastoon etukäteen: täytä vapaat astiat, kunnes kumpaakin lajia on valmiina tai tekeillä tavoitteen verran
   const left = S.len - S.t, buf = left < 70 ? 0 : rush() || S.t / S.len > 0.36 && S.t / S.len < 0.62 ? 3 : 2;
@@ -1509,6 +1523,7 @@ function aiState() {
   const cb = cakeBlock(), wb = whipBlock(), fx = k => S.broken.find(b => b.what === k);
   return {
     ...(AI.hints ? (N => ({ TEE_ENSIN: N[0], tarpeet: N }))(aiNeeds()) : {}),
+    sallitut_käskyt_nyt: aiValid(),
     kello: fmtClock(S.t, S.len), päivä: `${G.day}/${DAYS}`, ovet_suljetaan_s: Math.max(0, Math.round(S.len - S.t)), ruuhkatunti: rush(),
     kassa_eur: G.money, leipomon_maine_tähdet: G.rep,
     asiakkaat_jonossa: S.orders.map(o => ({ haluaa: LAJI[o.type], lähtee_s: Math.ceil(o.left) })),
@@ -1541,7 +1556,7 @@ function aiDo0(a) {
     if (!ty) return { ok: false, txt: 'aloita_kakku ?', why: 'tuntematon laji' };
     why = cakeBlock(); const lack = Object.keys(RECIPE).find(k => G.stock[k] < RECIPE[k]); if (lack && S.dock.some(p => p.k === lack)) why += ` (${lack}-lava odottaa laiturilla: anna pura_laituri)`; startCake(ty); return { ok: changed(), txt: `aloita ${TYPES[ty].e}`, why };
   }
-  if (t === 'vatkaa_kerma') { if (aiFoamGap() <= 0) return { ok: false, txt: 'vatkaa 🥛', why: 'kermavaahtoa on jo tarpeeksi tuleville kakuille (vatkaa vasta, kun kakkuja on tulossa enemmän kuin vaahtoannoksia)' }; why = whipBlock(); startWhip(); return { ok: changed(), txt: 'vatkaa 🥛', why }; }
+  if (t === 'vatkaa_kerma') { if (aiFoamGap() <= 0) return { ok: false, txt: 'vatkaa 🥛', why: 'kermavaahtoa on jo tarpeeksi tuleville kakuille (vatkaa vasta, kun kakkuja on tulossa enemmän kuin vaahtoannoksia)' }; why = whipBlock(); startWhip(); { const w = G.whips[G.whips.length - 1], qs = G.cakes.filter(c => c.stage === 'mixQ').map(c => c.q); if (w && w.stage === 'whipQ' && qs.length) w.q = Math.min(...qs) - 0.5; } /* tekoälyn vatkaus ohittaa jonossa odottavat taikinat */ return { ok: changed(), txt: 'vatkaa 🥛', why }; }
   if (t === 'tilaa') {
     const raw = String(a.kohde || '');   // sana voittaa emojin: "🍬suklaa" = suklaa
     const i = (k && ING.find(i => norm(i.k) === k || norm(i.name) === k || k.startsWith(norm(i.k).slice(0, 4)))) || ING.find(i => raw.includes(i.e));
@@ -1597,7 +1612,8 @@ async function aiAsk() {
   const state = aiState(), t0 = performance.now(), clock = fmtClock(S.t, S.len);
   if (AI.wait) S.aiWait = true;
   try {
-    const r = await aiFetch('/api/chat', { model: AI.model, stream: false, format: AI_SCHEMA, keep_alive: '30m', options: { temperature: 0.2, num_ctx: 6144, num_predict: 300 },
+    const valid = state.sallitut_käskyt_nyt;
+    const r = await aiFetch('/api/chat', { model: AI.model, stream: false, format: aiSchema(valid), keep_alive: '30m', options: { temperature: 0.2, num_ctx: 6144, num_predict: 300 },
       messages: [{ role: 'system', content: aiSys() }, { role: 'user', content: 'Linjan tila:\n' + JSON.stringify(state) }] }, 90000);
     if (S !== mySeq) return;
     if (r.status === 404 || (r.j && /not found/i.test(r.j.error || ''))) { if (await aiLoadModels(true)) { aiRun.err = ''; aiRun.help = ''; aiLogAdd({ t: clock, acts: [], why: `Mallia ei löytynyt, vaihdettiin malliin ${AI.model}`, bad: true }); } else aiFail('model'); return; }
@@ -1607,7 +1623,7 @@ async function aiAsk() {
     aiRun.err = ''; aiRun.help = ''; aiRun.ok++;
     const ms = Math.round(performance.now() - t0); aiRun.ms = ms;
     aiRun.tok = { inp: r.j.prompt_eval_count || 0, out: r.j.eval_count || 0, inS: (r.j.prompt_eval_duration || 0) / 1e9, outS: (r.j.eval_duration || 0) / 1e9, loadS: (r.j.load_duration || 0) / 1e9 };
-    const seen = new Set(), res = (Array.isArray(d.toimenpiteet) ? d.toimenpiteet : []).filter(a => { if (!a || norm(a.toiminto) !== 'tilaa') return true; const key = norm(a.kohde); if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 6).map(aiDo);
+    const seen = new Set(), res = (Array.isArray(d.toimenpiteet) ? d.toimenpiteet : []).map(a => typeof a === 'string' ? { toiminto: a.split(' ')[0], kohde: a.split(' ').slice(1).join(' ') } : a).filter(a => { if (!a || norm(a.toiminto) !== 'tilaa') return true; const key = norm(a.kohde); if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 6).map(aiDo);
     aiRun.prev = { kello: clock, toimenpiteet: res.map(x => (x.plain || x.txt) + (x.ok ? ': onnistui' : ': EI onnistunut' + (x.why ? ' (' + x.why.replace(/\p{Extended_Pictographic}/gu, '').trim() + ')' : ''))), huom: 'Älä toista epäonnistunutta käskyä samanlaisena, vaan korjaa syy.' };
     aiLogAdd({ t: clock, acts: res, why: String(d.perustelu || '').slice(0, 300), ms });
   } catch (e) {
@@ -1667,7 +1683,7 @@ $('aiTest').onclick = async () => {
     if (!aiHas(names, AI.model)) { out.innerHTML = `<div class="warnbox" style="display:block">${aiHelpHtml('model')}<br>Asennetut mallit: ${esc(names.join(', ') || 'ei yhtään')}</div>`; return; }
     out.innerHTML = '⏳ Yhteys toimii. Ladataan mallia muistiin ja kysytään testikysymys…';
     const t0 = performance.now();
-    const c = await aiFetch('/api/chat', { model: AI.model, stream: false, format: AI_SCHEMA, keep_alive: '30m', messages: [{ role: 'system', content: aiSys() }, { role: 'user', content: 'Testi: varasto on tyhjä munista. Mitä teet?' }] }, 120000);
+    const c = await aiFetch('/api/chat', { model: AI.model, stream: false, format: aiSchema(['tilaa munat', 'aloita_kakku suklaa', 'odota']), keep_alive: '30m', messages: [{ role: 'system', content: aiSys() }, { role: 'user', content: 'Testi: varasto on tyhjä munista. Mitä teet?' }] }, 120000);
     let d = null; try { d = JSON.parse(c.j.message.content); } catch {}
     out.innerHTML = d ? `✅ ${picked}Toimii! ${esc(AI.model)} vastasi ${((performance.now() - t0) / 1000).toFixed(1)} s:ssa: <i>${esc(d.perustelu || '')}</i>` : `⚠️ Yhteys toimii, mutta vastaus oli outo: ${esc((c.txt || '').slice(0, 200))}`;
   } catch (e) {
