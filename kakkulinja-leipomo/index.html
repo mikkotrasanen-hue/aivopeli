@@ -1376,7 +1376,7 @@ const AI_SCHEMA = {
   },
   required: ['perustelu', 'toimenpiteet'],
 };
-const AI_SYS = `Olet leipomon tuotantopäällikkö pelissä Kakkulinja. Saat linjan tilan JSON-muodossa ja päätät 0–6 toimenpidettä kerrallaan. Vastaa vain JSON: {"perustelu": "1–2 lyhyttä lausetta suomeksi", "toimenpiteet": [{"toiminto": "...", "kohde": "..."}]}.
+const AI_SYS = `Olet leipomon tuotantopäällikkö pelissä Kakkulinja. Saat linjan tilan JSON-muodossa ja päätät 0–6 toimenpidettä kerrallaan. Vastaa vain JSON: {"perustelu": "yksi lyhyt lause suomeksi, enintään 20 sanaa", "toimenpiteet": [{"toiminto": "...", "kohde": "..."}]}.
 
 Tavoite: palvele asiakkaat ennen kuin heidän kärsivällisyytensä loppuu, toimita ennakkotilaukset ajallaan ja pidä kassa plussalla. Maineen tähdet (kenttä leipomon_maine_tähdet) ovat LEIPOMON, eivät asiakkaan: aina kun asiakas lähtee ilman kakkua tai ennakkotilaus lähtee vajaana, leipomo menettää yhden tähden. Kun leipomolla on 0 tähteä, peli päättyy. Lähtenyttä asiakasta ei voi enää palvella, joten keskity jonossa oleviin asiakkaisiin, joiden lähtee_s on pienin.
 
@@ -1398,7 +1398,7 @@ TÄRKEÄÄ: Erota KERMA (raaka-aine varastossa, kenttä varasto.kerma_raaka_aine
 
 {TARPEET}Pilaantuvien tavaroiden hoitaminen on AINA ensisijaista: pura kylmälavat (munat, kerma, marjat) laiturilta heti, vie ylimääräinen kermavaahto ja lässähtämässä oleva taikina kylmäkaappiin ennen mitään muuta. Heti niiden jälkeen tärkeimpiä ovat ennakkotilaukset, koska ne ovat isoja ja hyviä asiakkaita: aloita niihin tarvittavat kakut ensin ja vie valmiit kakut laiturille hyvissä ajoin ennen lähtöä. Tarpeet, jotka alkavat sanalla ENSISIJAINEN, tehdään ensin.
 
-Ohjeita: Käytä kaikki vapaat astiat: jos astioita on vapaana 2, aloita samalla kertaa 2 kakkua (toista aloita_kakku). Tee kakkuja myös etukäteen hyllyyn, vaikka asiakasta ei vielä ole: pidä hyllyssä tai tekeillä noin 2 kumpaakin lajia (ruuhkatunnilla 3), sillä kakun valmistus kestää noin 45 s ja asiakas ehtii odottaa vain rajallisesti. Jos valmista kermavaahtoa on enemmän kuin 1 annos, vie ylimääräiset kylmäkaappiin (kylmakaappiin vaahto, kerran per annos). Päivän viimeisellä minuutilla älä tee varastoon, koska illalla hyllyyn jääneet kakut menevät hukkaan. Älä aloita kakkua, jos uunijonossa on jo 2 taikinaa. Vatkaa kermaa suunnilleen yhtä monta annosta kuin linjalla on kakkuja tulossa päällystykseen, ei enempää. Tilaa raaka-ainetta, kun varastossa on alle kolmannes sen maksimista tai kun se kulutusvauhdilla (kulutus_per_min) loppuisi ennen kuin uusi erä ehtii varastoon, eikä sitä ole tulossa: kenttä tilaa_nämä_nyt listaa ne, ja jokaiselle listan aineelle annetaan oma tilaa-toimenpide samalla kertaa. Kello 15 jälkeen (tunti ennen sulkemista) ei tilata enää mitään. Pura laituri aina, kun siellä on lavoja. Tilassa "toiminnot_nyt" kertoo, mitkä toiminnot ovat juuri nyt mahdollisia, ja "pullonkaulat" kertoo linjan ongelmat ja korjaukset. Kenttä "edellinen" kertoo, miten edelliset toimenpiteesi onnistuivat.`;
+Ohjeita: Käytä kaikki vapaat astiat: jos astioita on vapaana 2, aloita samalla kertaa 2 kakkua (toista aloita_kakku). Tee kakkuja myös etukäteen hyllyyn, vaikka asiakasta ei vielä ole: pidä hyllyssä tai tekeillä noin 2 kumpaakin lajia (ruuhkatunnilla 3), sillä kakun valmistus kestää noin 45 s ja asiakas ehtii odottaa vain rajallisesti. Jos valmista kermavaahtoa on enemmän kuin 1 annos, vie ylimääräiset kylmäkaappiin (kylmakaappiin vaahto, kerran per annos). Päivän viimeisellä minuutilla älä tee varastoon, koska illalla hyllyyn jääneet kakut menevät hukkaan. Älä aloita kakkua, jos uunijonossa on jo 2 taikinaa. Vatkaa kermaa suunnilleen yhtä monta annosta kuin linjalla on kakkuja tulossa päällystykseen, ei enempää. Tilaa raaka-ainetta, kun varastossa on alle kolmannes sen maksimista tai kun se kulutusvauhdilla (kulutus_per_min) loppuisi ennen kuin uusi erä ehtii varastoon, eikä sitä ole tulossa: kenttä tilaa_nämä_nyt listaa ne, ja jokaiselle listan aineelle annetaan oma tilaa-toimenpide samalla kertaa. Kello 15 jälkeen (tunti ennen sulkemista) ei tilata enää mitään. Pura laituri aina, kun siellä on lavoja. Tilassa "toiminnot_nyt" kertoo, mitkä toiminnot ovat juuri nyt mahdollisia, ja "pullonkaulat" (jos mukana) kertoo linjan ongelmat ja korjaukset. Kenttä "edellinen" kertoo, miten edelliset toimenpiteesi onnistuivat.`;
 
 function aiSys() { return AI_SYS.replace('{TARPEET}', AI.hints ? 'Kenttä "tarpeet" on pelin laskema lista tärkeimmistä toimenpiteistä tärkeysjärjestyksessä. Toteuta yleensä niistä 1–6 ensimmäistä, ellei sinulla ole parempaa syytä.\n\n' : ''); }
 function aiHas(names, m) { return names.includes(m) || names.includes(m + ':latest'); }
@@ -1492,7 +1492,7 @@ function aiState() {
   const line = {};
   for (const c of G.cakes) { const k = STAGE_FI[c.stage] || c.stage; line[k] = (line[k] || '') + (line[k] ? ',' : '') + LAJI[c.type] + (c.stage === 'ovenQ' ? `(lässähtää ${Math.ceil(c.fridge ? c.flife : c.life)} s${c.fridge ? ', kylmäkaapissa' : ''})` : ''); }
   const varasto = {};
-  for (const i of ING) varasto[i.k === 'kerma' ? 'kerma_raaka_aine' : i.k] = { varastossa: G.stock[i.k], kulutus_per_min: Math.round(aiRate(i.k) * 60), max: G.cap[i.k], tulossa_lavoja: incoming(i.k), tilaus: orderBlock(i) || `ok (${i.cost + (pika ? PIKA_COST : 0)} €)` };
+  for (const i of ING) varasto[i.k === 'kerma' ? 'kerma_raaka_aine' : i.k] = `${G.stock[i.k]}/${G.cap[i.k]}, kulutus_per_min ${Math.round(aiRate(i.k) * 60)}, tulossa ${incoming(i.k)} lavaa, tilaus ${orderBlock(i) || 'ok ' + (i.cost + (pika ? PIKA_COST : 0)) + ' €'}`;
   const cb = cakeBlock(), wb = whipBlock(), fx = k => S.broken.find(b => b.what === k);
   return {
     ...(AI.hints ? { tarpeet: aiNeeds() } : {}),
@@ -1510,8 +1510,8 @@ function aiState() {
     kärry: { tila: cartStatus(), jonossa: S.tasks.map(t => t.type === 'unload' ? 'pura_laituri' : 'vie_laiturille') },
     pikatoimitus: pika, tilaukset_sallittu: !aiOrderStop(),
     tilaa_nämä_nyt: aiOrderStop() ? [] : ING.filter(i => aiNeedOrder(i) && !incoming(i.k) && !orderBlock(i)).map(i => i.k),
-    toiminnot_nyt: { aloita_kakku: cb || 'ok (aloitus vie vain 🍬1 🌾2 🥚3, kermaa ei tarvita aloitukseen)', vatkaa_kerma: wb || (aiFoamGap() <= 0 ? 'EI: kermavaahtoa on jo tarpeeksi' : 'ok'), kylmakaappiin_vaahto: fridgeUsed() >= fridgeCap() ? 'EI: kylmäkaappi täynnä' : G.portions.some(p => !p.fridge) ? `ok (${G.portions.filter(p => !p.fridge).length} lämmintä annosta, kaapissa tilaa ${fridgeCap() - fridgeUsed()})` : 'ei lämmintä vaahtoa', kylmakaappiin_taikina: fridgeUsed() >= fridgeCap() ? 'EI: kylmäkaappi täynnä' : G.cakes.some(c => c.stage === 'ovenQ' && !c.fridge) ? 'ok' : 'ei uunia odottavaa taikinaa', kampanja: shelfN() ? 'ok' : 'hylly tyhjä', pura_laituri: S.dock.length || S.deliv.length ? 'ok' : 'ei lavoja', vie_laiturille: S.pres.some(pr => pr.ready + pr.coming < pr.size) ? 'ok' : 'ei avoimia ennakkotilauksia' },
-    pullonkaulat: DIAG.list.slice(0, 4).map(d => `${d.msg}. Korjaus: ${d.fix}`),
+    toiminnot_nyt: { aloita_kakku: cb || 'ok (ei vaadi kermaa)', vatkaa_kerma: wb || (aiFoamGap() <= 0 ? 'EI: kermavaahtoa on jo tarpeeksi' : 'ok'), kylmakaappiin_vaahto: fridgeUsed() >= fridgeCap() ? 'EI: kylmäkaappi täynnä' : G.portions.some(p => !p.fridge) ? `ok (${G.portions.filter(p => !p.fridge).length} lämmintä annosta, kaapissa tilaa ${fridgeCap() - fridgeUsed()})` : 'ei lämmintä vaahtoa', kylmakaappiin_taikina: fridgeUsed() >= fridgeCap() ? 'EI: kylmäkaappi täynnä' : G.cakes.some(c => c.stage === 'ovenQ' && !c.fridge) ? 'ok' : 'ei uunia odottavaa taikinaa', kampanja: shelfN() ? 'ok' : 'hylly tyhjä', pura_laituri: S.dock.length || S.deliv.length ? 'ok' : 'ei lavoja', vie_laiturille: S.pres.some(pr => pr.ready + pr.coming < pr.size) ? 'ok' : 'ei avoimia ennakkotilauksia' },
+    ...(AI.hints ? {} : { pullonkaulat: DIAG.list.slice(0, 4).map(d => `${d.msg}. Korjaus: ${d.fix}`) }),
     edellinen: aiRun.prev,
   };
 }
@@ -1581,7 +1581,7 @@ async function aiAsk() {
   const state = aiState(), t0 = performance.now(), clock = fmtClock(S.t, S.len);
   if (AI.wait) S.aiWait = true;
   try {
-    const r = await aiFetch('/api/chat', { model: AI.model, stream: false, format: AI_SCHEMA, keep_alive: '30m', options: { temperature: 0.2 },
+    const r = await aiFetch('/api/chat', { model: AI.model, stream: false, format: AI_SCHEMA, keep_alive: '30m', options: { temperature: 0.2, num_ctx: 6144, num_predict: 300 },
       messages: [{ role: 'system', content: aiSys() }, { role: 'user', content: 'Linjan tila:\n' + JSON.stringify(state) }] }, 90000);
     if (S !== mySeq) return;
     if (r.status === 404 || (r.j && /not found/i.test(r.j.error || ''))) { if (await aiLoadModels(true)) { aiRun.err = ''; aiRun.help = ''; aiLogAdd({ t: clock, acts: [], why: `Mallia ei löytynyt, vaihdettiin malliin ${AI.model}`, bad: true }); } else aiFail('model'); return; }
@@ -1590,6 +1590,7 @@ async function aiAsk() {
     let d; try { d = JSON.parse(raw.replace(/^```(json)?|```$/g, '')); } catch { aiFail('bad', raw); return; }
     aiRun.err = ''; aiRun.help = ''; aiRun.ok++;
     const ms = Math.round(performance.now() - t0); aiRun.ms = ms;
+    aiRun.tok = { inp: r.j.prompt_eval_count || 0, out: r.j.eval_count || 0, inS: (r.j.prompt_eval_duration || 0) / 1e9, outS: (r.j.eval_duration || 0) / 1e9, loadS: (r.j.load_duration || 0) / 1e9 };
     const res = (Array.isArray(d.toimenpiteet) ? d.toimenpiteet : []).slice(0, 6).map(aiDo);
     aiRun.prev = { kello: clock, toimenpiteet: res.map(x => x.txt + (x.ok ? ' onnistui' : ' EI onnistunut' + (x.why ? ': ' + x.why : ''))) };
     aiLogAdd({ t: clock, acts: res, why: String(d.perustelu || '').slice(0, 300), ms });
@@ -1619,7 +1620,7 @@ function renderAI() {
   const st = $('aiStat');
   setCls(st, aiRun.err ? 'err' : '');
   setTxt(st, aiRun.err ? '⚠️ ' + esc(aiRun.err) + (aiRun.busy ? ' · yritetään uudelleen…' : '') :
-    (aiRun.busy ? '🤔 miettii…' : aiRun.ok ? `seuraava päätös ${Math.max(0, Math.ceil(aiRun.next - S.t))} s` : 'aloittaa pian…') + (aiRun.ok ? ` · vastaus ${(aiRun.ms / 1000).toFixed(1)} s · ${aiRun.ok} päätöstä` : ''));
+    (aiRun.busy ? '🤔 miettii…' : aiRun.ok ? `seuraava päätös ${Math.max(0, Math.ceil(aiRun.next - S.t))} s` : 'aloittaa pian…') + (aiRun.ok ? ` · vastaus ${(aiRun.ms / 1000).toFixed(1)} s · ${aiRun.ok} päätöstä` : '') + (aiRun.tok && aiRun.tok.inp ? `<br><span title="Ollaman ajat: syötteen käsittely, vastauksen kirjoitus ja mallin lataus">syöte ${aiRun.tok.inp} tok ${aiRun.tok.inS.toFixed(1)} s · vastaus ${aiRun.tok.out} tok ${aiRun.tok.outS.toFixed(1)} s${aiRun.tok.loadS > 0.5 ? ` · lataus ${aiRun.tok.loadS.toFixed(1)} s` : ''}</span>` : ''));
   const h = $('aiHelp'); h.style.display = aiRun.help ? 'block' : 'none'; setTxt(h, aiRun.help); $('aiLog').style.display = aiRun.help ? 'none' : '';
   if (aiRun.dirty) {
     aiRun.dirty = false;
