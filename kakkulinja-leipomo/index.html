@@ -1364,7 +1364,7 @@ $('againBtn').onclick = () => { initAudio(); newGame(); };
 $('menuBtn').onclick = showMenu;
 
 /* ---------- AI-ohjaaja (Ollama) ---------- */
-const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '21.12. klo 20.40';
+const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '21.12. klo 20.50';
 const AI = Object.assign({ on: false, url: 'http://localhost:11434', model: 'gemma3', every: 5, wait: true, hints: true }, store.get(K_AI, {}));
 const aiRun = { busy: false, next: 0, log: [], err: '', help: '', ctrl: null, calls: 0, ok: 0, ms: 0, prev: null };
 const PAGE_ORIGIN = /^https?:/.test(location.origin) ? location.origin : 'https://mikkotrasanen-hue.github.io';
@@ -1380,6 +1380,8 @@ const AI_SCHEMA = {
 const AI_SYS = `Olet leipomon tuotantopäällikkö pelissä Kakkulinja. Saat linjan tilan JSON-muodossa. Vastaa vain JSON: {"toimenpiteet": [{"toiminto": "...", "kohde": "..."}], "perustelu": "yksi lyhyt lause"}. Kirjoita ENSIN kaikki toimenpiteet (0–6), sitten perustelu, joka kuvaa juuri ne. Kaikki, mitä perustelussa sanot tekeväsi, pitää olla toimenpiteissä.
 
 Tavoite: palvele asiakkaat ennen kuin heidän lähtee_s loppuu ja toimita ennakkotilaukset ajallaan. Maineen tähdet ovat LEIPOMON: leipomo menettää tähden, kun asiakas lähtee ilman kakkua tai ennakkotilaus lähtee vajaana. 0 tähteä = peli päättyy.
+
+Laiturilla olevat lavat EIVÄT ole käytössä: jos laituri.odottaa_purkua ei ole tyhjä ja kärry on vapaa, anna aina pura_laituri. Älä tilaa ainetta, jonka lava on jo laiturilla.
 
 Prosessi: kakun aloitus vie vain 1 sokeri, 2 jauhot ja 3 munat → vatkain → vuoka → uuni → jäähdytys → päällystys (vie 1 kermavaahtoannoksen + suklaan tai marjat) → pakkaus (laatikko) → asiakas tai hylly. Tukkutilaus tuo lavan laiturille; aineet ovat käytössä vasta, kun kärry on purkanut lavan varastoon. Ennakkotilauksen kakut kärry vie hyllystä laiturille.
 
@@ -1461,6 +1463,7 @@ function aiNeeds() {
   const shipable = G.res.s + G.res.m + S.pres.reduce((a, p) => a + Math.min(G.shelf[p.type], Math.max(0, p.size - p.ready - p.coming - p.res)), 0);
   if (shipable > 0 && !busy('ship')) N.push(`ENSISIJAINEN vie_laiturille: ${shipable} kakkua voidaan viedä ennakkotilauksille laiturille`);
   for (const ing of ING) { const k = ing.k, why = aiNeedOrder(ing); if (why && !incoming(k) && ordOk(k) && !N.some(x => x.startsWith('tilaa ' + k))) N.push(`tilaa ${k}: ${k === 'kerma' ? 'kerma-raaka-ainetta (ei vaahtoa) ' : ''}${why}, tilaa nyt`); }
+  if (S.dock.length && !cold && !outPal && !busy('unload')) N.push(`pura_laituri: laiturilla ${S.dock.length} lavaa, aineet eivät ole käytössä ennen purkua`);
   const uncoated = C.filter(c => ['fill', 'mixQ', 'mix', 'pourQ', 'pour', 'ovenQ', 'bake', 'coolQ', 'cool', 'coatQ'].includes(c.stage));
   const cream = G.portions.length + G.whips.length, gap = uncoated.length - cream;
   if (gap > 0) {
@@ -1490,7 +1493,6 @@ function aiNeeds() {
     }
   }
   if (cb && cb !== 'Ei vapaita astioita') { const k = Object.keys(RECIPE).find(k => G.stock[k] < RECIPE[k]); if (k && !incoming(k) && ordOk(k)) N.push(`tilaa ${k}: ${k} loppu, uutta kakkua ei voi aloittaa`); }
-  if (S.dock.length && !cold && !busy('unload')) N.push(`pura_laituri: laiturilla ${S.dock.length} lavaa, aineet eivät ole käytössä ennen purkua`);
   for (const b of S.broken) if (!b.paid && G.money >= FIX_COST + 20) N.push(`pikakorjaus ${b.what === 'oven' ? 'uuni' : 'vatkain'}: rikki vielä ${Math.ceil(b.tm)} s`);
   if (S.t > S.len * 0.88 && shelfN() > 0 && !S.pres.length) N.push('kampanja: päivä loppuu, hyllyn kakut menevät muuten hukkaan');
   if (!N.length) N.push('odota: kaikki on kunnossa');
@@ -1500,10 +1502,10 @@ function aiState() {
   const line = {};
   for (const c of G.cakes) { const k = STAGE_FI[c.stage] || c.stage; line[k] = (line[k] || '') + (line[k] ? ',' : '') + LAJI[c.type] + (c.stage === 'ovenQ' ? `(lässähtää ${Math.ceil(c.fridge ? c.flife : c.life)} s${c.fridge ? ', kylmäkaapissa' : ''})` : ''); }
   const varasto = {};
-  for (const i of ING) varasto[i.k === 'kerma' ? 'kerma_raaka_aine' : i.k] = `${G.stock[i.k]}/${G.cap[i.k]}, kulutus_per_min ${Math.round(aiRate(i.k) * 60)}, tulossa ${incoming(i.k)} lavaa, tilaus ${orderBlock(i) || 'ok ' + (i.cost + (pika ? PIKA_COST : 0)) + ' €'}`;
+  for (const i of ING) varasto[i.k === 'kerma' ? 'kerma_raaka_aine' : i.k] = `${G.stock[i.k]}/${G.cap[i.k]}, kulutus_per_min ${Math.round(aiRate(i.k) * 60)}${S.dock.some(p => p.k === i.k) ? ', LAVA ODOTTAA LAITURILLA → pura_laituri' : ''}${S.deliv.some(d => d.k === i.k) ? ', auto tuomassa' : ''}, tilaus ${orderBlock(i) || 'ok ' + (i.cost + (pika ? PIKA_COST : 0)) + ' €'}`;
   const cb = cakeBlock(), wb = whipBlock(), fx = k => S.broken.find(b => b.what === k);
   return {
-    ...(AI.hints ? { tarpeet: aiNeeds() } : {}),
+    ...(AI.hints ? (N => ({ TEE_ENSIN: N[0], tarpeet: N }))(aiNeeds()) : {}),
     kello: fmtClock(S.t, S.len), päivä: `${G.day}/${DAYS}`, ovet_suljetaan_s: Math.max(0, Math.round(S.len - S.t)), ruuhkatunti: rush(),
     kassa_eur: G.money, leipomon_maine_tähdet: G.rep,
     asiakkaat_jonossa: S.orders.map(o => ({ haluaa: LAJI[o.type], lähtee_s: Math.ceil(o.left) })),
@@ -1514,7 +1516,7 @@ function aiState() {
     kapasiteetti: { astioita_vapaana: freeBowls(), vatkaimia: G.mixers, jäähdytyspaikkoja_vapaana: G.racks - rackUsed(), kylmäkaappi: `${fridgeUsed()}/${fridgeCap()}` },
     rikki: { uuni: fx('oven') ? Math.ceil(fx('oven').tm) + ' s' : 'ei', vatkain: fx('mixer') ? Math.ceil(fx('mixer').tm) + ' s' : 'ei' },
     varasto,
-    laituri: { lavat: S.dock.map(p => p.k + (p.cold ? ` (pilaantuu ${Math.ceil(p.life)} s)` : '')), paikkoja: G.dockCap },
+    laituri: { odottaa_purkua: S.dock.map(p => p.k + (p.cold ? ` (pilaantuu ${Math.ceil(p.life)} s)` : '')), paikkoja: `${S.dock.length}/${G.dockCap}`, ohje: S.dock.length ? 'Lavat eivät ole käytössä ennen purkua: anna pura_laituri' : '' },
     kärry: { tila: cartStatus(), jonossa: S.tasks.map(t => t.type === 'unload' ? 'pura_laituri' : 'vie_laiturille') },
     pikatoimitus: pika, tilaukset_sallittu: aiOrderStop() ? 'vain hätätilaukset (loppuneet aineet)' : true,
     tilaa_nämä_nyt: ING.filter(i => !aiOrderStop(i.k) && aiNeedOrder(i) && !incoming(i.k) && !orderBlock(i)).map(i => i.k),
@@ -1533,7 +1535,7 @@ function aiDo(a) {
   if (t === 'aloita_kakku') {
     const rk = String(a.kohde || ''), ty = /suk|choc|^s/.test(k) ? 's' : /mar|ber|man|^m/.test(k) ? 'm' : rk.includes('🍫') ? 's' : rk.includes('🍓') ? 'm' : null;
     if (!ty) return { ok: false, txt: 'aloita_kakku ?', why: 'tuntematon laji' };
-    why = cakeBlock(); startCake(ty); return { ok: changed(), txt: `aloita ${TYPES[ty].e}`, why };
+    why = cakeBlock(); const lack = Object.keys(RECIPE).find(k => G.stock[k] < RECIPE[k]); if (lack && S.dock.some(p => p.k === lack)) why += ` (${lack}-lava odottaa laiturilla: anna pura_laituri)`; startCake(ty); return { ok: changed(), txt: `aloita ${TYPES[ty].e}`, why };
   }
   if (t === 'vatkaa_kerma') { if (aiFoamGap() <= 0) return { ok: false, txt: 'vatkaa 🥛', why: 'kermavaahtoa on jo tarpeeksi tuleville kakuille (vatkaa vasta, kun kakkuja on tulossa enemmän kuin vaahtoannoksia)' }; why = whipBlock(); startWhip(); return { ok: changed(), txt: 'vatkaa 🥛', why }; }
   if (t === 'tilaa') {
@@ -1541,7 +1543,8 @@ function aiDo(a) {
     const i = (k && ING.find(i => norm(i.k) === k || norm(i.name) === k || k.startsWith(norm(i.k).slice(0, 4)))) || ING.find(i => raw.includes(i.e));
     if (!i) return { ok: false, txt: `tilaa ${a.kohde || '?'}`, why: 'tuntematon raaka-aine' };
     if (aiOrderStop(i.k)) return { ok: false, txt: `tilaa ${i.e}`, why: 'klo 15 jälkeen tilataan vain loppuneita aineita, kun työtä on vielä jäljellä' };
-    why = orderBlock(i); orderIng(i); return { ok: changed(), txt: `tilaa ${i.e}`, why };
+    if (S.dock.some(p => p.k === i.k)) return { ok: false, txt: `tilaa ${i.e}`, why: `${i.k}-lava on jo laiturilla: anna pura_laituri, älä tilaa` };
+    why = orderBlock(i) === 'täynnä' ? 'varasto + tulossa olevat lavat riittävät jo' : orderBlock(i); orderIng(i); return { ok: changed(), txt: `tilaa ${i.e}`, why };
   }
   const queued = ty => S.tasks.some(x => x.type === ty) || (S.cart.task && S.cart.task.type === ty && !(ty === 'unload' && S.cart.load.length));
   if (t === 'pura_laituri') {
