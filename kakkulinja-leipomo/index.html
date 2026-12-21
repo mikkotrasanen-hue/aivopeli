@@ -1374,7 +1374,7 @@ Toiminnot:
 
 TÄRKEÄÄ: Jokainen kakku tarvitsee päällystyksessä yhden kermavaahtoannoksen. Vaahtoa ei synny itsestään, vaan sinun on käskettävä vatkaa_kerma, yksi annos kerrallaan. Kun aloitat kakun, vatkaa myös kermaa sille. Jos vaahtoa ei ole, koko linja pysähtyy päällystykseen.
 
-{TARPEET}Pilaantuvien tavaroiden hoitaminen on AINA ensisijaista: pura kylmälavat (munat, kerma, marjat) laiturilta heti, vie ylimääräinen kermavaahto ja lässähtämässä oleva taikina kylmäkaappiin ennen mitään muuta. Tarpeet, jotka alkavat sanalla ENSISIJAINEN, tehdään ensin.
+{TARPEET}Pilaantuvien tavaroiden hoitaminen on AINA ensisijaista: pura kylmälavat (munat, kerma, marjat) laiturilta heti, vie ylimääräinen kermavaahto ja lässähtämässä oleva taikina kylmäkaappiin ennen mitään muuta. Heti niiden jälkeen tärkeimpiä ovat ennakkotilaukset, koska ne ovat isoja ja hyviä asiakkaita: aloita niihin tarvittavat kakut ensin ja vie valmiit kakut laiturille hyvissä ajoin ennen lähtöä. Tarpeet, jotka alkavat sanalla ENSISIJAINEN, tehdään ensin.
 
 Ohjeita: Tee kakkuja myös etukäteen hyllyyn, vaikka asiakasta ei vielä ole: pidä hyllyssä tai tekeillä noin 1–2 kumpaakin lajia (ruuhkatunnilla enemmän), sillä kakun valmistus kestää noin 45 s ja asiakas ehtii odottaa vain rajallisesti. Jos valmista kermavaahtoa on enemmän kuin 1 annos, vie ylimääräiset kylmäkaappiin (kylmakaappiin vaahto, kerran per annos). Päivän viimeisellä minuutilla älä tee varastoon, koska illalla hyllyyn jääneet kakut menevät hukkaan. Älä aloita kakkua, jos uunijonossa on jo 2 taikinaa. Vatkaa kermaa suunnilleen yhtä monta annosta kuin linjalla on kakkuja tulossa päällystykseen, ei enempää. Tilaa raaka-ainetta, kun varastossa on alle kolmannes sen maksimista eikä sitä ole tulossa. Kello 14 jälkeen (2 tuntia ennen sulkemista) ei tilata enää mitään. Pura laituri aina, kun siellä on lavoja. Tilassa "toiminnot_nyt" kertoo, mitkä toiminnot ovat juuri nyt mahdollisia, ja "pullonkaulat" kertoo linjan ongelmat ja korjaukset. Kenttä "edellinen" kertoo, miten edelliset toimenpiteesi onnistuivat.`;
 
@@ -1406,6 +1406,16 @@ function aiNeeds() {
   if (warm > 1 && room > 0) N.push(`ENSISIJAINEN kylmakaappiin vaahto: valmiina ${warm} lämmintä vaahtoannosta, vie ${Math.min(warm - 1, room)} kylmäkaappiin (jätä 1 päällystykseen), muuten ne härskiintyvät`);
   const tin = C.filter(c => c.stage === 'ovenQ' && !c.fridge && c.life < 22).length;
   if (tin && room > (warm > 1 ? warm - 1 : 0)) N.push('ENSISIJAINEN kylmakaappiin taikina: uunia odottava taikina lässähtää pian');
+  // ennakkotilaukset: isoja asiakkaita, heti pilaantuvien jälkeen
+  for (const t of ['s', 'm']) {
+    const prs = S.pres.filter(p => p.type === t).sort((a, b) => a.due - b.due);
+    if (!prs.length) continue;
+    const prNeed = prs.reduce((a, p) => a + p.size - p.ready - p.coming - p.res, 0);
+    const short = prNeed - G.shelf[t] - C.filter(c => c.type === t).length;
+    if (short > 0 && !cakeBlock() && C.filter(c => c.stage === 'ovenQ').length < 3) N.push(`ENSISIJAINEN aloita_kakku ${LAJI[t]}: ennakkotilaukselle (${prs[0].who}, lähtee ${Math.ceil(prs[0].due - S.t)} s) puuttuu vielä ${short} ${TYPES[t].name}a`);
+  }
+  const shipable = G.res.s + G.res.m + S.pres.reduce((a, p) => a + Math.min(G.shelf[p.type], Math.max(0, p.size - p.ready - p.coming - p.res)), 0);
+  if (shipable > 0 && !busy('ship')) N.push(`ENSISIJAINEN vie_laiturille: ${shipable} kakkua voidaan viedä ennakkotilauksille laiturille`);
   const uncoated = C.filter(c => ['fill', 'mixQ', 'mix', 'pourQ', 'pour', 'ovenQ', 'bake', 'coolQ', 'cool', 'coatQ'].includes(c.stage));
   const cream = G.portions.length + G.whips.length, gap = uncoated.length - cream;
   if (gap > 0) {
@@ -1416,7 +1426,6 @@ function aiNeeds() {
     const k = TYPES[t].top, n = uncoated.filter(c => c.type === t).length;
     if (n > G.stock[k] && !incoming(k) && ordOk(k)) N.push(`tilaa ${k}: ${n} ${TYPES[t].name}a tulossa, ${k}a varastossa vain ${G.stock[k]}`);
   }
-  if (G.res.s + G.res.m > 0 && !busy('ship')) N.push(`vie_laiturille: ${G.res.s + G.res.m} ennakkotilauksen kakkua odottaa hyllyssä`);
   const ovenQ = C.filter(c => c.stage === 'ovenQ').length, cb = cakeBlock();
   for (const t of ['s', 'm']) {
     const prNeed = S.pres.filter(p => p.type === t).reduce((a, p) => a + p.size - p.ready - p.coming - p.res, 0);
