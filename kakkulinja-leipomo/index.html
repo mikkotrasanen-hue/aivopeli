@@ -166,8 +166,8 @@
   .upg button { border:0; border-radius:9px; padding:7px 10px; font-weight:800; font-size:14px; background:var(--acc); color:#fff; cursor:pointer; min-width:78px; }
   .upg button:disabled { background:#d8cdbf; color:#7a6a5a; cursor:default; }
   /* AI-ohjaaja */
-  #aiCard { display:none; flex:1; min-height:0; overflow:hidden; border:2px solid #6b4fa0; }
-  #aiCard.on { display:flex; flex-direction:column; }
+  #aiCard { display:flex; flex-direction:column; min-height:0; overflow:hidden; border:2px solid #6b4fa0; }
+  #aiCard.on { flex:1; }
   #aiCard h4 { color:#4b3480; }
   #aiStat { font-size:12px; color:#6a5240; margin-bottom:4px; }
   #aiStat.err { color:var(--bad); font-weight:700; }
@@ -1542,7 +1542,8 @@ function aiReset() {
 function renderAI() {
   $('aiCard').classList.toggle('on', AI.on); $('hAi').classList.toggle('on', AI.on);
   $('aiThink').style.display = AI.on && aiRun.busy && S && S.aiWait ? 'block' : 'none';
-  if (!AI.on) return;
+  $('aiLog').style.display = $('aiHelp').style.display = AI.on ? '' : 'none';
+  if (!AI.on) { setCls($('aiStat'), ''); setTxt($('aiStat'), 'Pois päältä. Kytke päälle yläpalkin 🤖-napista tai ⚙️ Asetuksista.'); setTxt($('aiModel'), ''); return; }
   setTxt($('aiModel'), esc(AI.model));
   const st = $('aiStat');
   setCls(st, aiRun.err ? 'err' : '');
