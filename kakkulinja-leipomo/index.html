@@ -165,6 +165,32 @@
   .upg .t small { display:block; opacity:.75; font-size:12px; }
   .upg button { border:0; border-radius:9px; padding:7px 10px; font-weight:800; font-size:14px; background:var(--acc); color:#fff; cursor:pointer; min-width:78px; }
   .upg button:disabled { background:#d8cdbf; color:#7a6a5a; cursor:default; }
+  /* AI-ohjaaja */
+  #aiCard { display:none; flex:1; min-height:0; overflow:hidden; border:2px solid #6b4fa0; }
+  #aiCard.on { display:flex; flex-direction:column; }
+  #aiCard h4 { color:#4b3480; }
+  #aiStat { font-size:12px; color:#6a5240; margin-bottom:4px; }
+  #aiStat.err { color:var(--bad); font-weight:700; }
+  #aiLog { flex:1; min-height:0; overflow-y:auto; font-size:12px; line-height:1.35; user-select:text; -webkit-user-select:text; }
+  #aiLog .e { border-top:1px solid #e6dccd; padding:4px 0; }
+  #aiLog .e:first-child { border-top:0; }
+  #aiLog .t { font-weight:700; color:#4b3480; }
+  #aiLog .a { display:inline-block; background:#eee6f7; border-radius:6px; padding:0 5px; margin:1px 2px 1px 0; font-weight:600; }
+  #aiLog .a.no { background:#f6dcd6; color:#8a2a1a; text-decoration:line-through; }
+  #aiLog .r { color:#3a2a20; }
+  #aiHelp { flex:1; min-height:0; overflow-y:auto; font-size:12px; background:#fff3d0; border:2px solid var(--warn); border-radius:8px; padding:6px 8px; margin-bottom:4px; display:none; user-select:text; -webkit-user-select:text; }
+  #aiHelp code, .aiset code { background:#3a2a20; color:#ffe9b0; border-radius:4px; padding:1px 4px; font-size:11.5px; word-break:break-all; }
+  #aiThink { position:absolute; left:550px; transform:translateX(-50%); top:700px; z-index:9; background:#4b3480ee; color:#fff; font-weight:700; font-size:14px; padding:5px 14px; border-radius:20px; display:none; }
+  #hAi.on { background:#7a5cc0; }
+  details.aiset { margin-top:12px; background:#fff; border-radius:12px; padding:8px 12px; border:2px solid #c9b49c; }
+  details.aiset summary { cursor:pointer; font-weight:800; font-size:15px; }
+  .aiset .row { display:flex; gap:10px; }
+  .aiset .row > div { flex:1; }
+  .aiset input[type=text], .aiset input[type=number] { font-size:15px; padding:7px 9px; }
+  .aiset .chk { display:flex; align-items:center; gap:8px; font-size:14px; margin:8px 0 0; font-weight:600; }
+  .aiset .chk input { width:auto; }
+  .aiset .note { text-align:left; }
+  #aiTestOut { font-size:13px; margin-top:6px; user-select:text; -webkit-user-select:text; }
 </style>
 </head>
 <body>
@@ -178,6 +204,7 @@
     <span class="sp"></span>
     <span class="keys">Pikanäppäimet: 1 🍫 · 2 🍓 · K kerma · P pura · V vie · välilyönti tauko</span>
     <span>🏭 Kakkulinja</span>
+    <button id="hAi" aria-label="AI-ohjaaja" title="AI-ohjaaja päälle/pois">🤖</button>
     <button id="hPause" aria-label="Tauko">⏸</button>
     <button id="hSound" aria-label="Äänet">🔊</button>
   </div>
@@ -194,8 +221,10 @@
       <button id="bWhip">🥛 Vatkaa kermaa<kbd>K</kbd><small id="bWhipS"></small></button>
       <button id="bSale">🏷️ Kampanja<small id="bSaleS">hylly −50 %</small></button>
     </div>
+    <div class="card2" id="aiCard"><h4>🤖 AI-ohjaaja <span id="aiModel"></span></h4><div id="aiStat"></div><div id="aiHelp"></div><div id="aiLog"></div></div>
   </div>
   <div id="banner"></div>
+  <div id="aiThink">🤖 Malli miettii…</div>
 </div>
 
 <div class="screen on" id="menu">
@@ -231,6 +260,19 @@
     <label for="nick">Nimimerkki</label>
     <input id="nick" maxlength="16" autocomplete="nickname" placeholder="esim. Leipuri">
     <div class="err" id="nickErr"></div>
+    <details class="aiset" id="aiSet">
+      <summary>🤖 AI-ohjaaja (Ollama + Gemma 3)</summary>
+      <p class="note">Kielimalli ohjaa linjaa puolestasi: peli lähettää sille linjan tilan muutaman sekunnin välein, malli valitsee toimenpiteet ja perustelee ne. Hankinnat illalla teet itse.</p>
+      <label class="chk"><input type="checkbox" id="aiOn"> AI-ohjaaja päällä</label>
+      <div class="row">
+        <div><label for="aiUrl">Ollaman osoite</label><input type="text" id="aiUrl" spellcheck="false"></div>
+        <div style="flex:.6"><label for="aiModelIn">Malli</label><input type="text" id="aiModelIn" spellcheck="false"></div>
+        <div style="flex:.35"><label for="aiEvery">Väli (s)</label><input type="number" id="aiEvery" min="2" max="30" step="1"></div>
+      </div>
+      <label class="chk"><input type="checkbox" id="aiWait"> Peli pysähtyy, kun malli miettii (reilu testi hitaallekin koneelle)</label>
+      <button class="ghost" id="aiTest">Testaa yhteys</button>
+      <div id="aiTestOut"></div>
+    </details>
     <button class="big" id="startBtn">Avaa leipomo</button>
     <button class="ghost" id="soundBtn">Äänet: päällä</button>
     <h2 style="margin-top:16px" id="topH">Top 10</h2>
@@ -446,6 +488,7 @@ function startDay() {
         deliv: [], dock: [], tasks: [], truckT: 0, vanT: 0,
         cart: { x: NODE.park.x, y: NODE.park.y, steps: [], load: [], ships: [], task: null, wait: 0 },
         stat: { sold: 0, missed: 0, income: 0, spend: 0, spoiled: 0, spoiledB: 0, spoiledP: 0, tips: 0, preOk: 0, preAll: 0, sale: 0, waste: 0, wasteCakes: 0, fixes: 0 } };
+  aiReset();
   $('app').classList.add('on'); buildPlan(); hideScreens(); fit(); render(true);
   banner(`Päivä ${G.day} alkaa! Ovet auki 8:00`);
 }
@@ -622,7 +665,7 @@ function updateCart(dt) {
 /* ---------- Päivitys ---------- */
 function update(dt) {
   if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) $('banner').style.display = 'none'; }
-  if (!S || S.paused) return;
+  if (!S || S.paused || S.aiWait) return;
   S.t += dt;
   if (S.truckT > 0) S.truckT -= dt;
   if (S.vanT > 0) S.vanT -= dt;
@@ -844,7 +887,7 @@ function endDay() {
   let night = 0;
   for (const p of [...S.dock, ...S.cart.load]) { G.stock[p.k] = Math.min(G.cap[p.k], G.stock[p.k] + p.n); night++; }
   for (const d of S.deliv) { const i = INGK[d.k]; G.stock[d.k] = Math.min(G.cap[d.k], G.stock[d.k] + packSize(i)); night++; }
-  S = null; $('banner').style.display = 'none'; bannerT = 0;
+  S = null; aiReset(); $('banner').style.display = 'none'; bannerT = 0;
   sfx.tune(true);
   $('app').classList.remove('on');
   $('deTitle').textContent = `Päivä ${G.day}/${DAYS} ohi`;
@@ -895,12 +938,12 @@ function topTable(list, meIdx) {
   ).join('') + '</table>';
 }
 function endGame(win) {
-  S = null; $('app').classList.remove('on'); $('banner').style.display = 'none';
+  S = null; aiReset(); $('app').classList.remove('on'); $('banner').style.display = 'none';
   const days = win ? DAYS : G.day - 1;
   const pts = Math.max(0, G.money) + G.rep * 50 + G.total.sold * 10;
   let list = scores(G.level), meIdx = -1;
   if (!TEST) {
-    const rec = { nick: store.get(K_NICK, 'Nimetön'), pts, sold: G.total.sold, days, level: G.level, date: Date.now() };
+    const rec = { nick: (G.ai ? '🤖 ' + AI.model.split(':')[0] + ' / ' : '') + store.get(K_NICK, 'Nimetön'), pts, sold: G.total.sold, days, level: G.level, date: Date.now() };
     list = scores(G.level); list.push(rec); list.sort((a, b) => b.pts - a.pts); list = list.slice(0, 10);
     meIdx = list.indexOf(rec); store.set(K_SCORES, [...allScores().filter(r => (r.level || 'vaikea') !== G.level), ...list]);
   }
@@ -1295,15 +1338,213 @@ $('nick').addEventListener('keydown', e => { if (e.key === 'Enter') start(); });
 $('againBtn').onclick = () => { initAudio(); newGame(); };
 $('menuBtn').onclick = showMenu;
 
+/* ---------- AI-ohjaaja (Ollama) ---------- */
+const K_AI = 'kakkulinja-leipomo.ai';
+const AI = Object.assign({ on: false, url: 'http://localhost:11434', model: 'gemma3', every: 5, wait: true }, store.get(K_AI, {}));
+const aiRun = { busy: false, next: 0, log: [], err: '', help: '', ctrl: null, calls: 0, ok: 0, ms: 0, prev: null };
+const PAGE_ORIGIN = /^https?:/.test(location.origin) ? location.origin : 'https://mikkotrasanen-hue.github.io';
+const AI_ACTS = ['aloita_kakku', 'vatkaa_kerma', 'tilaa', 'pura_laituri', 'vie_laiturille', 'kampanja', 'pikakorjaus', 'kylmakaappiin', 'pikatoimitus', 'odota'];
+const AI_SCHEMA = {
+  type: 'object',
+  properties: {
+    perustelu: { type: 'string' },
+    toimenpiteet: { type: 'array', maxItems: 3, items: { type: 'object', properties: { toiminto: { type: 'string', enum: AI_ACTS }, kohde: { type: 'string' } }, required: ['toiminto'] } },
+  },
+  required: ['perustelu', 'toimenpiteet'],
+};
+const AI_SYS = `Olet leipomon tuotantopäällikkö pelissä Kakkulinja. Saat linjan tilan JSON-muodossa ja päätät 0–3 toimenpidettä kerrallaan. Vastaa vain JSON: {"perustelu": "1–2 lyhyttä lausetta suomeksi", "toimenpiteet": [{"toiminto": "...", "kohde": "..."}]}.
+
+Tavoite: palvele asiakkaat ennen kuin kärsivällisyys loppuu (tyhjin käsin lähtenyt asiakas vie tähden, 0 tähteä = peli päättyy), toimita ennakkotilaukset ajallaan ja pidä kassa plussalla.
+
+Prosessi: kakku = astiaan 🍬1 + 🌾2 + 🥚3 → vatkain → vuoka → uuni (1 kerrallaan, pullonkaula) → jäähdytysteline → päällystys (vie 1 kermavaahtoannoksen + 🍫 suklaan tai 🍓 marjat) → pakkaus (vie 📦 laatikon) → asiakkaalle tai hyllyyn. Kermavaahto tehdään erikseen vatkaimella (1 kerma = 1 annos), ja se härskiintyy 45 s:ssa. Uunia odottava taikina lässähtää 40 s:ssa. Raaka-aineet tilataan tukusta: auto tuo lavan laiturille, ja kärry pitää käskeä purkamaan laituri varastoon, vasta sitten aineet ovat käytössä. Kylmälavat pilaantuvat laiturilla 40 s:ssa. Ennakkotilauksen kakut pitää viedä kärryllä hyllystä laiturille ennen lähtöä.
+
+Toiminnot:
+- aloita_kakku, kohde "suklaa" tai "marja"
+- vatkaa_kerma (yksi annos kermavaahtoa)
+- tilaa, kohde = raaka-aine: sokeri, jauhot, suklaa, laatikot, munat, kerma, marjat
+- pura_laituri (kärry vie lavat varastoon)
+- vie_laiturille (kärry vie ennakkotilausten kakut laiturille)
+- kampanja (myy hyllyn kakut −50 %, vain iltapäivällä jos kakkuja jää)
+- pikakorjaus, kohde "uuni" tai "vatkain" (25 €)
+- kylmakaappiin, kohde "taikina" tai "vaahto" (pysäyttää pilaantumisen)
+- pikatoimitus, kohde "paalle" tai "pois" (tukku 60 % nopeampi, +8 €/tilaus)
+- odota (ei tehdä mitään)
+
+Ohjeita: Älä aloita kakkua, jos uunijonossa on jo 2 taikinaa. Vatkaa kermaa suunnilleen yhtä monta annosta kuin linjalla on kakkuja tulossa päällystykseen, ei enempää. Tilaa raaka-aine ajoissa, kun varasto on vähissä eikä sitä ole tulossa. Pura laituri aina, kun siellä on lavoja. Tilassa "toiminnot_nyt" kertoo, mitkä toiminnot ovat juuri nyt mahdollisia, ja "pullonkaulat" kertoo linjan ongelmat ja korjaukset. Kenttä "edellinen" kertoo, miten edelliset toimenpiteesi onnistuivat.`;
+
+function saveAI() { store.set(K_AI, AI); }
+const STAGE_FI = { fill: 'astiassa', mixQ: 'odottaa_vatkainta', mix: 'vatkaimessa', pourQ: 'odottaa_vuokaa', pour: 'vuoassa', ovenQ: 'odottaa_uunia', bake: 'uunissa', coolQ: 'odottaa_jaahdytystä', cool: 'jäähtyy', coatQ: 'odottaa_päällystystä', coat: 'päällystyksessä', packQ: 'odottaa_pakkausta', pack: 'pakkauksessa' };
+const LAJI = { s: 'suklaa', m: 'marja' };
+function aiState() {
+  const line = {};
+  for (const c of G.cakes) { const k = STAGE_FI[c.stage] || c.stage; line[k] = (line[k] || '') + (line[k] ? ',' : '') + LAJI[c.type] + (c.stage === 'ovenQ' ? `(lässähtää ${Math.ceil(c.fridge ? c.flife : c.life)} s${c.fridge ? ', kylmäkaapissa' : ''})` : ''); }
+  const varasto = {};
+  for (const i of ING) varasto[i.k] = { varastossa: G.stock[i.k], max: G.cap[i.k], tulossa_lavoja: incoming(i.k), tilaus: orderBlock(i) || `ok (${i.cost + (pika ? PIKA_COST : 0)} €)` };
+  const cb = cakeBlock(), wb = whipBlock(), fx = k => S.broken.find(b => b.what === k);
+  return {
+    kello: fmtClock(S.t, S.len), päivä: `${G.day}/${DAYS}`, ovet_suljetaan_s: Math.max(0, Math.round(S.len - S.t)), ruuhkatunti: rush(),
+    kassa_eur: G.money, maine_tähdet: G.rep,
+    asiakkaat_jonossa: S.orders.map(o => ({ haluaa: LAJI[o.type], lähtee_s: Math.ceil(o.left) })),
+    ennakkotilaukset: S.pres.map(p => ({ tilaaja: p.who, laji: LAJI[p.type], koko: p.size, laiturilla: p.ready, matkalla: p.coming, hyllyssä_varattuna: p.res, lähtee_s: Math.ceil(p.due - S.t) })),
+    hylly: { suklaa: G.shelf.s, marja: G.shelf.m },
+    linja: line,
+    kermavaahto: { valmiita_annoksia: G.portions.length, vatkaimessa_tai_jonossa: G.whips.length, vanhin_härskiintyy_s: G.portions.filter(p => !p.fridge).reduce((a, p) => Math.min(a, Math.ceil(p.life)), 999) },
+    kapasiteetti: { astioita_vapaana: freeBowls(), vatkaimia: G.mixers, jäähdytyspaikkoja_vapaana: G.racks - rackUsed(), kylmäkaappi: `${fridgeUsed()}/${fridgeCap()}` },
+    rikki: { uuni: fx('oven') ? Math.ceil(fx('oven').tm) + ' s' : 'ei', vatkain: fx('mixer') ? Math.ceil(fx('mixer').tm) + ' s' : 'ei' },
+    varasto,
+    laituri: { lavat: S.dock.map(p => p.k + (p.cold ? ` (pilaantuu ${Math.ceil(p.life)} s)` : '')), paikkoja: G.dockCap },
+    kärry: { tila: cartStatus(), jonossa: S.tasks.map(t => t.type === 'unload' ? 'pura_laituri' : 'vie_laiturille') },
+    pikatoimitus: pika,
+    toiminnot_nyt: { aloita_kakku: cb || 'ok', vatkaa_kerma: wb || 'ok', kampanja: shelfN() ? 'ok' : 'hylly tyhjä', pura_laituri: S.dock.length || S.deliv.length ? 'ok' : 'ei lavoja', vie_laiturille: S.pres.some(pr => pr.ready + pr.coming < pr.size) ? 'ok' : 'ei avoimia ennakkotilauksia' },
+    pullonkaulat: DIAG.list.slice(0, 4).map(d => `${d.msg}. Korjaus: ${d.fix}`),
+    edellinen: aiRun.prev,
+  };
+}
+function norm(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); }
+function aiDo(a) {
+  const t = norm(a.toiminto), k = norm(a.kohde);
+  const before = JSON.stringify([G.cakes.length, G.whips.length, S.deliv.length, S.tasks.length, G.money, pika, G.cakes.filter(c => c.fridge).length + G.portions.filter(p => p.fridge).length, S.broken.map(b => b.paid)]);
+  const changed = () => JSON.stringify([G.cakes.length, G.whips.length, S.deliv.length, S.tasks.length, G.money, pika, G.cakes.filter(c => c.fridge).length + G.portions.filter(p => p.fridge).length, S.broken.map(b => b.paid)]) !== before;
+  let why = '';
+  if (t === 'odota') return { ok: true, txt: 'odota' };
+  if (t === 'aloita_kakku') {
+    const ty = /suk|choc|^s/.test(k) ? 's' : /mar|ber|man|^m/.test(k) ? 'm' : null;
+    if (!ty) return { ok: false, txt: 'aloita_kakku ?', why: 'tuntematon laji' };
+    why = cakeBlock(); startCake(ty); return { ok: changed(), txt: `aloita ${TYPES[ty].e}`, why };
+  }
+  if (t === 'vatkaa_kerma') { why = whipBlock(); startWhip(); return { ok: changed(), txt: 'vatkaa 🥛', why }; }
+  if (t === 'tilaa') {
+    const i = ING.find(i => norm(i.k) === k || norm(i.name) === k || k.startsWith(norm(i.k).slice(0, 4)));
+    if (!i) return { ok: false, txt: `tilaa ${a.kohde || '?'}`, why: 'tuntematon raaka-aine' };
+    why = orderBlock(i); orderIng(i); return { ok: changed(), txt: `tilaa ${i.e}`, why };
+  }
+  const queued = ty => S.tasks.some(x => x.type === ty) || (S.cart.task && S.cart.task.type === ty && !(ty === 'unload' && S.cart.load.length));
+  if (t === 'pura_laituri') { if (queued('unload')) return { ok: false, txt: '📥 pura', why: 'purku on jo kärryn jonossa' }; addTask('unload'); return { ok: changed(), txt: '📥 pura', why: 'ei lavoja tai jono täynnä' }; }
+  if (t === 'vie_laiturille') { if (queued('ship')) return { ok: false, txt: '📤 vie', why: 'vienti on jo kärryn jonossa' }; addTask('ship'); return { ok: changed(), txt: '📤 vie', why: 'ei avoimia tilauksia tai jono täynnä' }; }
+  if (t === 'kampanja') { const n = shelfN(); sale(); return { ok: n > 0, txt: '🏷️ kampanja', why: 'hylly tyhjä' }; }
+  if (t === 'pikakorjaus') {
+    const b = S.broken.find(b => b.what === (/vat|mix/.test(k) ? 'mixer' : 'oven'));
+    if (!b) return { ok: false, txt: '🔧', why: 'ei rikki' };
+    tap('fix', b.id); return { ok: changed(), txt: '🔧 ' + (b.what === 'oven' ? 'uuni' : 'vatkain'), why: 'ei rahaa' };
+  }
+  if (t === 'kylmakaappiin') {
+    if (/vaa|ker|cre/.test(k)) { const p = G.portions.filter(p => !p.fridge).sort((a, b) => a.life - b.life)[0]; if (!p) return { ok: false, txt: '❄️ vaahto', why: 'ei vaahtoa' }; tap('cream', p.id); return { ok: changed(), txt: '❄️ vaahto', why: 'kaappi täynnä' }; }
+    const c = G.cakes.filter(c => c.stage === 'ovenQ' && !c.fridge).sort((a, b) => a.life - b.life)[0];
+    if (!c) return { ok: false, txt: '❄️ taikina', why: 'ei odottavaa taikinaa' }; tap('tin', c.id); return { ok: changed(), txt: '❄️ taikina', why: 'kaappi täynnä' };
+  }
+  if (t === 'pikatoimitus') { pika = !/pois|off|false|ei/.test(k); return { ok: true, txt: '⚡ pika ' + (pika ? 'päälle' : 'pois') }; }
+  return { ok: false, txt: a.toiminto || '?', why: 'tuntematon toiminto' };
+}
+function aiHelpHtml(kind, detail) {
+  const o = esc(PAGE_ORIGIN), u = esc(AI.url), m = esc(AI.model);
+  if (kind === 'model') return `<b>Mallia ”${m}” ei löydy Ollamasta.</b> Lataa se Macin päätteessä: <code>ollama pull ${m}</code>`;
+  if (kind === 'slow') return `<b>Malli ei vastannut ${detail} sekunnissa.</b> Ensimmäinen kutsu lataa mallin muistiin ja voi kestää. Jos tämä toistuu, kokeile pienempää mallia, esim. <code>gemma3:1b</code> tai <code>gemma3:4b</code>.`;
+  return `<b>Ollamaan ei saada yhteyttä (${u}).</b><br>1) Tarkista, että Ollama on käynnissä.<br>2) Salli yhteys tältä sivulta. Ollama-sovellusta käytettäessä aja päätteessä <code>launchctl setenv OLLAMA_ORIGINS "${o}"</code> ja käynnistä Ollama uudelleen (lopeta valikkopalkista ja avaa uudelleen). Vaihtoehtoisesti sulje sovellus ja aja <code>OLLAMA_ORIGINS="${o}" ollama serve</code>.<br>3) Käytä Chromea tai Firefoxia ja salli Chromen kysymä pääsy paikalliseen verkkoon. Safari estää https-sivulta yhteyden localhostiin.${detail ? `<br><span style="opacity:.7">Virhe: ${esc(detail)}</span>` : ''}`;
+}
+function aiFail(kind, detail) {
+  aiRun.err = kind === 'model' ? 'Mallia ei löydy' : kind === 'slow' ? 'Malli ei vastannut ajoissa' : kind === 'bad' ? 'Vastaus ei ollut kelvollista JSONia' : 'Ei yhteyttä Ollamaan';
+  aiRun.help = kind === 'bad' ? '' : aiHelpHtml(kind, detail);
+  if (kind === 'bad') aiLogAdd({ t: S ? fmtClock(S.t, S.len) : '', acts: [], why: 'Mallin vastaus ei kelvannut: ' + String(detail).slice(0, 160), bad: true });
+}
+async function aiFetch(path, body, ms) {
+  const ctrl = new AbortController(); aiRun.ctrl = ctrl;
+  const to = setTimeout(() => ctrl.abort('timeout'), ms);
+  try {
+    const r = await fetch(AI.url.replace(/\/+$/, '') + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctrl.signal } : { signal: ctrl.signal });
+    const txt = await r.text(); let j = null; try { j = JSON.parse(txt); } catch {}
+    return { status: r.status, j, txt };
+  } finally { clearTimeout(to); }
+}
+async function aiAsk() {
+  const mySeq = S; aiRun.busy = true; aiRun.calls++;
+  const state = aiState(), t0 = performance.now(), clock = fmtClock(S.t, S.len);
+  if (AI.wait) S.aiWait = true;
+  try {
+    const r = await aiFetch('/api/chat', { model: AI.model, stream: false, format: AI_SCHEMA, keep_alive: '30m', options: { temperature: 0.2 },
+      messages: [{ role: 'system', content: AI_SYS }, { role: 'user', content: 'Linjan tila:\n' + JSON.stringify(state) }] }, 90000);
+    if (S !== mySeq) return;
+    if (r.status === 404 || (r.j && /not found/i.test(r.j.error || ''))) { aiFail('model'); return; }
+    if (r.status !== 200 || !r.j) { aiFail('conn', `HTTP ${r.status} ${r.txt.slice(0, 120)}`); return; }
+    const raw = r.j.message && r.j.message.content || '';
+    let d; try { d = JSON.parse(raw.replace(/^```(json)?|```$/g, '')); } catch { aiFail('bad', raw); return; }
+    aiRun.err = ''; aiRun.help = ''; aiRun.ok++;
+    const ms = Math.round(performance.now() - t0); aiRun.ms = ms;
+    const res = (Array.isArray(d.toimenpiteet) ? d.toimenpiteet : []).slice(0, 3).map(aiDo);
+    aiRun.prev = { kello: clock, toimenpiteet: res.map(x => x.txt + (x.ok ? ' onnistui' : ' EI onnistunut' + (x.why ? ': ' + x.why : ''))) };
+    aiLogAdd({ t: clock, acts: res, why: String(d.perustelu || '').slice(0, 300), ms });
+  } catch (e) {
+    if (S !== mySeq) return;
+    if (aiRun.ctrl && aiRun.ctrl.signal.reason === 'timeout') aiFail('slow', 90); else aiFail('conn', e && e.message);
+  } finally {
+    if (S === mySeq) { aiRun.busy = false; if (S) { S.aiWait = false; aiRun.next = S.t + (aiRun.err ? Math.max(AI.every, 10) : AI.every); } }
+  }
+}
+function aiLogAdd(e) { aiRun.log.unshift(e); aiRun.log.length = Math.min(aiRun.log.length, 25); aiRun.dirty = true; }
+function aiTick() {
+  if (AI.on && G && S) G.ai = true;
+  if (!AI.on || !S || S.paused || aiRun.busy || S.closed && !S.orders.length && !S.pres.length) return;
+  if (S.t >= aiRun.next) aiAsk();
+}
+function aiReset() {
+  if (aiRun.ctrl) try { aiRun.ctrl.abort('reset'); } catch {}
+  aiRun.busy = false; aiRun.next = 2; aiRun.prev = null; aiRun.dirty = true;
+}
+function renderAI() {
+  $('aiCard').classList.toggle('on', AI.on); $('hAi').classList.toggle('on', AI.on);
+  $('aiThink').style.display = AI.on && aiRun.busy && S && S.aiWait ? 'block' : 'none';
+  if (!AI.on) return;
+  setTxt($('aiModel'), esc(AI.model));
+  const st = $('aiStat');
+  setCls(st, aiRun.err ? 'err' : '');
+  setTxt(st, aiRun.err ? '⚠️ ' + esc(aiRun.err) + (aiRun.busy ? ' · yritetään uudelleen…' : '') :
+    (aiRun.busy ? '🤔 miettii…' : aiRun.ok ? `seuraava päätös ${Math.max(0, Math.ceil(aiRun.next - S.t))} s` : 'aloittaa pian…') + (aiRun.ok ? ` · vastaus ${(aiRun.ms / 1000).toFixed(1)} s · ${aiRun.ok} päätöstä` : ''));
+  const h = $('aiHelp'); h.style.display = aiRun.help ? 'block' : 'none'; setTxt(h, aiRun.help); $('aiLog').style.display = aiRun.help ? 'none' : '';
+  if (aiRun.dirty) {
+    aiRun.dirty = false;
+    $('aiLog').innerHTML = aiRun.log.length ? aiRun.log.map(e => `<div class="e"><span class="t">${esc(e.t)}</span> ` +
+      (e.acts.length ? e.acts.map(a => `<span class="a${a.ok ? '' : ' no'}" title="${esc(a.ok ? '' : a.why || '')}">${esc(a.txt)}</span>`).join('') : e.bad ? '' : '<span class="a">odota</span>') +
+      `<div class="r">${esc(e.why)}</div></div>`).join('') : '<div class="note" style="text-align:left">Päätökset ja perustelut näkyvät tässä.</div>';
+  }
+}
+function syncAISet() {
+  $('aiOn').checked = AI.on; $('aiUrl').value = AI.url; $('aiModelIn').value = AI.model; $('aiEvery').value = AI.every; $('aiWait').checked = AI.wait;
+  if (AI.on) $('aiSet').open = true;
+}
+function readAISet() {
+  AI.on = $('aiOn').checked; AI.url = $('aiUrl').value.trim() || 'http://localhost:11434'; AI.model = $('aiModelIn').value.trim() || 'gemma3';
+  AI.every = Math.max(2, Math.min(30, +$('aiEvery').value || 5)); AI.wait = $('aiWait').checked; saveAI();
+}
+for (const id of ['aiOn', 'aiUrl', 'aiModelIn', 'aiEvery', 'aiWait']) $(id).addEventListener('change', readAISet);
+$('aiTest').onclick = async () => {
+  readAISet(); const out = $('aiTestOut'); out.innerHTML = 'Yhdistetään…';
+  try {
+    const r = await aiFetch('/api/tags', null, 8000);
+    if (r.status !== 200 || !r.j) { out.innerHTML = `<div class="warnbox" style="display:block">${aiHelpHtml('conn', 'HTTP ' + r.status)}</div>`; return; }
+    const names = (r.j.models || []).map(m => m.name), want = AI.model.includes(':') ? AI.model : AI.model + ':latest';
+    if (!names.includes(want) && !names.includes(AI.model)) { out.innerHTML = `<div class="warnbox" style="display:block">${aiHelpHtml('model')}<br>Asennetut mallit: ${esc(names.join(', ') || 'ei yhtään')}</div>`; return; }
+    out.innerHTML = '⏳ Yhteys toimii. Ladataan mallia muistiin ja kysytään testikysymys…';
+    const t0 = performance.now();
+    const c = await aiFetch('/api/chat', { model: AI.model, stream: false, format: AI_SCHEMA, keep_alive: '30m', messages: [{ role: 'system', content: AI_SYS }, { role: 'user', content: 'Testi: varasto on tyhjä munista. Mitä teet?' }] }, 120000);
+    let d = null; try { d = JSON.parse(c.j.message.content); } catch {}
+    out.innerHTML = d ? `✅ Toimii! ${esc(AI.model)} vastasi ${((performance.now() - t0) / 1000).toFixed(1)} s:ssa: <i>${esc(d.perustelu || '')}</i>` : `⚠️ Yhteys toimii, mutta vastaus oli outo: ${esc((c.txt || '').slice(0, 200))}`;
+  } catch (e) {
+    out.innerHTML = `<div class="warnbox" style="display:block">${aiHelpHtml(aiRun.ctrl && aiRun.ctrl.signal.reason === 'timeout' ? 'slow' : 'conn', e && e.message)}</div>`;
+    if (aiRun.ctrl && aiRun.ctrl.signal.reason === 'timeout') out.querySelector('.warnbox').innerHTML = aiHelpHtml('slow', 120);
+  }
+};
+$('hAi').onclick = () => { AI.on = !AI.on; saveAI(); syncAISet(); if (S) aiRun.next = S.t + 0.5; sfx.click(); };
+syncAISet();
+
 /* ---------- Silmukka ---------- */
 let last = performance.now(), frame = 0;
 const hook = window.__leipomo = { scale: 1, result: null, get G() { return G; }, get S() { return S; }, startCake, startWhip, addTask, sale, tap,
-  orderIng: k => orderIng(INGK[k]), buy: k => buy(UPG.find(u => u.k === k)), newGame, startDay, endDayNext: () => $('deNext').click(), setPika: v => { pika = v; } };
+  orderIng: k => orderIng(INGK[k]), buy: k => buy(UPG.find(u => u.k === k)), newGame, startDay, endDayNext: () => $('deNext').click(), setPika: v => { pika = v; }, AI, aiRun, aiState };
 function loop(now) {
   let dt = Math.min(0.1, (now - last) / 1000); last = now;
   dt *= hook.scale;
   while (dt > 0) { const step = Math.min(dt, 0.1); update(step); dt -= step; }
-  if (++frame % 3 === 0) render();
+  aiTick();
+  if (++frame % 3 === 0) { render(); if (S) renderAI(); }
   requestAnimationFrame(loop);
 }
 showMenu(); fit();
