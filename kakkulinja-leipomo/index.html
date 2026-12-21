@@ -1364,7 +1364,7 @@ $('againBtn').onclick = () => { initAudio(); newGame(); };
 $('menuBtn').onclick = showMenu;
 
 /* ---------- AI-ohjaaja (Ollama) ---------- */
-const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '21.12. klo 20.50';
+const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '21.12. klo 21.00';
 const AI = Object.assign({ on: false, url: 'http://localhost:11434', model: 'gemma3', every: 5, wait: true, hints: true }, store.get(K_AI, {}));
 const aiRun = { busy: false, next: 0, log: [], err: '', help: '', ctrl: null, calls: 0, ok: 0, ms: 0, prev: null };
 const PAGE_ORIGIN = /^https?:/.test(location.origin) ? location.origin : 'https://mikkotrasanen-hue.github.io';
@@ -1452,6 +1452,9 @@ function aiNeeds() {
   if (warm > 1 && room > 0) N.push(`ENSISIJAINEN kylmakaappiin vaahto: valmiina ${warm} lämmintä vaahtoannosta, vie ${Math.min(warm - 1, room)} kylmäkaappiin (jätä 1 päällystykseen), muuten ne härskiintyvät`);
   const tin = C.filter(c => c.stage === 'ovenQ' && !c.fridge && c.life < 22).length;
   if (tin && room > (warm > 1 ? warm - 1 : 0)) N.push('ENSISIJAINEN kylmakaappiin taikina: uunia odottava taikina lässähtää pian');
+  // linja seis kermavaahdon puutteeseen: vatkaus heti pilaantuvien jälkeen
+  const coatWait = C.filter(c => c.stage === 'coatQ').length, foamNow = G.portions.length + G.whips.length;
+  if (coatWait > 0 && foamNow < coatWait && G.stock.kerma >= 1) N.push(`ENSISIJAINEN vatkaa_kerma: LINJA SEIS, ${coatWait} kakkua odottaa päällystystä eikä kermavaahtoa ole (valmiina ${G.portions.length}, vatkaimessa ${G.whips.length}). Vatkaa ${Math.max(coatWait - foamNow, aiFoamGap())} kertaa`);
   // ennakkotilaukset: isoja asiakkaita, heti pilaantuvien jälkeen
   for (const t of ['s', 'm']) {
     const prs = S.pres.filter(p => p.type === t).sort((a, b) => a.due - b.due);
@@ -1466,7 +1469,7 @@ function aiNeeds() {
   if (S.dock.length && !cold && !outPal && !busy('unload')) N.push(`pura_laituri: laiturilla ${S.dock.length} lavaa, aineet eivät ole käytössä ennen purkua`);
   const uncoated = C.filter(c => ['fill', 'mixQ', 'mix', 'pourQ', 'pour', 'ovenQ', 'bake', 'coolQ', 'cool', 'coatQ'].includes(c.stage));
   const cream = G.portions.length + G.whips.length, gap = uncoated.length - cream;
-  if (gap > 0) {
+  if (gap > 0 && !N.some(x => x.includes('vatkaa_kerma: LINJA SEIS'))) {
     if (G.stock.kerma >= 1) N.push(`vatkaa_kerma: ${uncoated.length} kakkua tarvitsee kermavaahdon, mutta vaahtoa on valmiina ${G.portions.length} ja vatkaimessa ${G.whips.length}. Vatkaa kermaa ${gap} kertaa (voit laittaa saman toiminnon useamman kerran)`);
     else if (!incoming('kerma') && ordOk('kerma')) N.push('tilaa kerma: kerma (raaka-aine) on loppu, eikä vaahtoa voi tehdä');
   }
@@ -1526,7 +1529,8 @@ function aiState() {
   };
 }
 function norm(t) { return String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim(); }
-function aiDo(a) {
+function aiDo(a) { const r = aiDo0(a); r.plain = `${a && a.toiminto || '?'}${a && a.kohde ? ' ' + a.kohde : ''}`; return r; }
+function aiDo0(a) {
   const t = norm(a.toiminto).replace(/[^a-z_]/g, ''), k = norm(a.kohde).replace(/[^a-z_]/g, '');
   const before = JSON.stringify([G.cakes.length, G.whips.length, S.deliv.length, S.tasks.length, G.money, pika, G.cakes.filter(c => c.fridge).length + G.portions.filter(p => p.fridge).length, S.broken.map(b => b.paid)]);
   const changed = () => JSON.stringify([G.cakes.length, G.whips.length, S.deliv.length, S.tasks.length, G.money, pika, G.cakes.filter(c => c.fridge).length + G.portions.filter(p => p.fridge).length, S.broken.map(b => b.paid)]) !== before;
@@ -1604,7 +1608,7 @@ async function aiAsk() {
     const ms = Math.round(performance.now() - t0); aiRun.ms = ms;
     aiRun.tok = { inp: r.j.prompt_eval_count || 0, out: r.j.eval_count || 0, inS: (r.j.prompt_eval_duration || 0) / 1e9, outS: (r.j.eval_duration || 0) / 1e9, loadS: (r.j.load_duration || 0) / 1e9 };
     const seen = new Set(), res = (Array.isArray(d.toimenpiteet) ? d.toimenpiteet : []).filter(a => { if (!a || norm(a.toiminto) !== 'tilaa') return true; const key = norm(a.kohde); if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 6).map(aiDo);
-    aiRun.prev = { kello: clock, toimenpiteet: res.map(x => x.txt + (x.ok ? ' onnistui' : ' EI onnistunut' + (x.why ? ': ' + x.why : ''))) };
+    aiRun.prev = { kello: clock, toimenpiteet: res.map(x => (x.plain || x.txt) + (x.ok ? ': onnistui' : ': EI onnistunut' + (x.why ? ' (' + x.why.replace(/\p{Extended_Pictographic}/gu, '').trim() + ')' : ''))), huom: 'Älä toista epäonnistunutta käskyä samanlaisena, vaan korjaa syy.' };
     aiLogAdd({ t: clock, acts: res, why: String(d.perustelu || '').slice(0, 300), ms });
   } catch (e) {
     if (S !== mySeq) return;
