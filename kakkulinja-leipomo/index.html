@@ -80,8 +80,8 @@
   .slotmark { position:absolute; width:80px; height:84px; border-radius:8px; border:2px dashed #a08a74; }
   #truck { position:absolute; left:-120px; top:62px; font-size:60px; transition:left .8s ease; z-index:5; }
   #truck.in { left:40px; }
-  #van { position:absolute; left:44px; top:736px; font-size:50px; transition:left 1s ease-in, opacity 1s; z-index:5; transform:scaleX(-1); }
-  #van.go { left:-140px; }
+  #van { position:absolute; left:1045px; top:548px; font-size:26px; transition:left 1s ease-in, opacity 1s; z-index:5; }
+  #van.go { left:1060px; opacity:0; }
   #outList { position:absolute; left:30px; top:596px; width:182px; display:flex; flex-direction:column; gap:5px; }
   .po { background:#fff; border:2px solid var(--pre); border-radius:8px; padding:3px 6px; font-size:12.5px; font-weight:700; display:flex; justify-content:space-between; }
   .po.hurry { border-color:var(--bad); background:#fde9e4; }
@@ -233,10 +233,10 @@
   </div>
   <div id="plan"></div>
   <div id="side">
-    <div class="card2"><h4>📋 Ennakkotilaukset <span>viedään kärryllä laiturille</span></h4><div id="preList"></div></div>
+    <div class="card2"><h4>📋 Ennakkotilaukset <span>nouto myymälästä</span></h4><div id="preList"></div></div>
     <div class="card2"><h4>🚛 Tukkutilaus <button class="btn" id="bPika">⚡ Pika: pois</button></h4><div id="buyList"></div></div>
     <div class="card2"><h4>🛒 Kärry <span id="cartState">vapaa</span></h4>
-      <div style="display:flex;gap:6px;margin-bottom:4px"><button class="btn" id="bUnload" style="flex:1">📥 Pura laituri</button><button class="btn alt" id="bShip" style="flex:1">📤 Vie laiturille</button></div>
+      <div style="display:flex;gap:6px;margin-bottom:4px"><button class="btn" id="bUnload" style="flex:1">📥 Pura laituri</button><button class="btn alt" id="bCold" style="flex:1" title="Hyllyn kakut kylmävarastoon yöksi, palaavat hyllyyn huomenna aamulla">❄️ Yöksi kylmään</button></div>
       <div id="tasks"></div></div>
     <div id="acts">
       <button id="bCakeS">🍫 Suklaakakku<kbd>1</kbd><small id="bCakeSs"></small></button>
@@ -269,7 +269,7 @@
         <li><b>🚛 Tukkutilaus:</b> auto tuo raaka-aineet lavoina <b>lastaussillalle</b>. ⚡ Pikatoimitus on nopeampi mutta maksaa 8 € lisää.</li>
         <li><b>🛒 Kärry</b> vie lavat laiturilta varastoon (P tai klikkaa lavaa). Vasta varastossa olevia aineita voi käyttää. Kylmätuotteet (🥚🥛🍓) pilaantuvat laiturilla 40 s:ssa.</li>
         <li>Laiturilla on rajallisesti tilaa. Jos se on täynnä, auto ei pääse purkamaan.</li>
-        <li><b>📋 Ennakkotilaukset</b> lähtevät pakettiautolla laiturilta tiettyyn aikaan. Vie kakut myymälän hyllyltä laiturille kärryllä (V tai klikkaa hyllyä). Vajaasta tilauksesta leipomo menettää maineen tähden.</li>
+        <li><b>📋 Ennakkotilaukset</b> noutaa pakettiauto suoraan myymälästä tiettyyn aikaan: varatut kakut ja sopivat hyllykakut lähtevät mukaan. Vajaasta tilauksesta leipomo menettää maineen tähden.</li>
         <li><b>🔥 Ruuhkatunti</b> noin klo 11.30–13. Illalla hyllyyn jääneet kakut menevät hukkaan, joten myy ne <b>🏷️ kampanjalla</b> −50 %.</li>
         <li>Kakku 40 € (+10 € tippi nopeasta palvelusta), ennakkotilaus 45 €/kakku. Jokaisesta tyhjin käsin lähteneestä asiakkaasta leipomo menettää maineen tähden. 5 päivää.</li>
       </ul>
@@ -432,7 +432,6 @@ const FLOW = [
   ['a8', 'M876,506 H912', 'pre'],
   ['a9', 'M886,506 H899 V122 H912', 'sale'],
   ['a10', 'M1000,170 V188', 'sale'],
-  ['shp', 'M1000,556 V664 H246 V716 H206', 'pre'],
 ];
 const CY = 712;                                 // käytävän keskilinja
 const NODE = { dockIn: { x: 120, y: 482 }, dockOut: { x: 120, y: 556 }, store: { x: 357, y: 650 }, shop: { x: 1000, y: 650 }, park: { x: 660, y: CY } };
@@ -517,6 +516,7 @@ function startDay() {
         deliv: [], dock: [], tasks: [], truckT: 0, vanT: 0,
         cart: { x: NODE.park.x, y: NODE.park.y, steps: [], load: [], ships: [], task: null, wait: 0 },
         stat: { cust: 0, served: 0, lost: 0, sold: 0, missed: 0, income: 0, spend: 0, spoiled: 0, spoiledB: 0, spoiledP: 0, tips: 0, preOk: 0, preAll: 0, sale: 0, waste: 0, wasteCakes: 0, fixes: 0 } };
+  if (coldN()) { G.shelf.s += G.coldCakes.s; G.shelf.m += G.coldCakes.m; setTimeout(() => banner(`❄️ Eilisiä kakkuja kylmävarastosta hyllyyn: ${G.coldCakes.s + G.coldCakes.m}`), 1500); G.coldCakes = { s: 0, m: 0 }; }
   aiReset();
   $('app').classList.add('on'); buildPlan(); hideScreens(); fit(); render(true);
   banner(`Päivä ${G.day} alkaa! Ovet auki 8:00`);
@@ -524,6 +524,15 @@ function startDay() {
 
 function rush() { return S && S.t / S.len > 0.44 && S.t / S.len < 0.62; }
 function shelfN() { return G.shelf.s + G.shelf.m; }
+function coldN() { const c = G.coldCakes || { s: 0, m: 0 }; return c.s + c.m; }
+function cakeColdCap() { return 4 + 2 * (G.fridgeLv || 0); }
+function coldStore() {   // valmiit hyllykakut kylmävarastoon, palaavat hyllyyn seuraavana aamuna
+  if (!S || S.paused) return 0;
+  const c = G.coldCakes || (G.coldCakes = { s: 0, m: 0 }); let n = 0;
+  for (const t of ['s', 'm']) { const mv = Math.max(0, Math.min(G.shelf[t], cakeColdCap() - coldN())); G.shelf[t] -= mv; c[t] += mv; n += mv; }
+  if (n) { banner(`❄️ ${n} kakkua kylmävarastoon. Ne palaavat hyllyyn huomenna aamulla`); sfx.click(); } else banner('Kylmävarasto täynnä tai hylly tyhjä');
+  return n;
+}
 function sale() {
   if (!S || S.paused || shelfN() < 1) return;
   const n = shelfN(); G.shelf = { s: 0, m: 0 };
@@ -746,13 +755,14 @@ function update(dt) {
   }
   S.broken = S.broken.filter(b => !b.done);
   if (rush() && !S.rushSaid) { S.rushSaid = true; banner('🔥 Ruuhkatunti alkaa! Asiakkaita tulee tiheään', null, 3.5); }
-  if (S.t > S.len * 0.85 && shelfN() > 0 && !S.saleTip && !S.pres.length) { S.saleTip = true; banner('Iltapäivä: hyllyyn jäävät kakut menevät illalla hukkaan. 🏷️ Kampanja?', null, 4); }
+  if (S.t > S.len * 0.85 && shelfN() > 0 && !S.saleTip && !S.pres.length) { S.saleTip = true; banner('Iltapäivä: hyllyyn jäävät kakut menevät illalla hukkaan. ❄️ Kylmiöön yöksi tai 🏷️ kampanja?', null, 4); }
 
   // ennakkotilausten lähtö
   for (const pr of S.pres) {
     if (S.t < pr.due) continue;
     pr.done = true; S.vanT = 2.5;
-    if (pr.res) { G.shelf[pr.type] += pr.res; G.res[pr.type] -= pr.res; pr.res = 0; }
+    { const r = Math.min(pr.res, pr.size - pr.ready); pr.ready += r; G.res[pr.type] -= pr.res; G.shelf[pr.type] += pr.res - r; pr.res = 0;
+      const f = Math.max(0, Math.min(pr.size - pr.ready, G.shelf[pr.type])); G.shelf[pr.type] -= f; pr.ready += f; }   // nouto suoraan myymälästä
     earn(pr.ready * PRE_PRICE); S.stat.sold += pr.ready; G.total.sold += pr.ready;
     if (pr.ready >= pr.size) { S.stat.preOk++; banner(`🚐 ${pr.who}: ${pr.size} kakkua lähti ajallaan! +${pr.size * PRE_PRICE} €`); sfx.cash(); }
     else { G.rep--; S.stat.missed++; G.total.missed++; banner(`🚐 ${pr.who}: tilauksesta puuttui ${pr.size - pr.ready} kakkua! −★`, null, 3.5); sfx.sad(); }
@@ -910,7 +920,7 @@ function cakeReady(c) {
   const pr = S.pres.filter(p => p.type === c.type && p.ready + p.coming + p.res < p.size).sort((a, b) => a.due - b.due)[0];
   if (pr && (!o || pr.due - S.t < o.left + 10)) {
     pr.res++; G.res[c.type]++; sfx.ding(); DEST[c.id] = 'res';
-    banner(`📋 ${TYPES[c.type].e} varattu: ${pr.who}. Vie laiturille (V)`, 'resTip');
+    banner(`📋 ${TYPES[c.type].e} varattu: ${pr.who}. Pakettiauto noutaa myymälästä`, 'resTip');
   } else if (o) {
     S.orders = S.orders.filter(x => x !== o); sell(o); DEST[c.id] = 'cust';
     banner(`${o.who} sai ${TYPES[c.type].e} kakkunsa! +${PRICE}${o.left / o.total > 0.5 ? ' +' + TIP : ''} €`);
@@ -1054,7 +1064,7 @@ function buildPlan() {
   // laiturin lavapaikat
   for (let i = 0; i < 6; i++) { const p = dockSlot(i); h += `<div class="slotmark" id="dslot${i}" style="left:${p.x}px;top:${p.y}px"></div>`; }
   h += `<div style="position:absolute;left:30px;top:142px;font-size:11.5px;font-weight:700;color:#6a5240" id="dockLbl">Lavapaikat</div>`;
-  h += `<div style="position:absolute;left:30px;top:574px;font-size:11.5px;font-weight:800;color:#5a3a9a">📋 Lähtevät ennakkotilaukset 🚐</div>`;
+  h += `<div style="position:absolute;left:30px;top:574px;font-size:11.5px;font-weight:800;color:#5a3a9a">📋 Ennakkotilaukset 🚐</div>`;
   h += `<div id="outList"></div><div id="truck">🚛</div><div id="van">🚐</div>`;
   // varasto
   ING.forEach((i, n) => { const t = storeTile(n);
@@ -1066,9 +1076,8 @@ function buildPlan() {
   h += `<div id="jamBox"></div>`;
   // myymälä
   h += `<div class="sbox" id="saleBox" title="Myyntihylly: jonossa oleva asiakas saa kakun suoraan, ylimääräiset jäävät tänne myyntiin"><div class="nm">🛍️ Myyntihylly</div><div class="c" id="saleC"></div><div class="h">asiakkaille ↓</div></div>`;
-  h += `<div class="sbox" id="resBox" data-a="ship" title="Klikkaa: kärry vie varatut kakut laiturille"><div class="nm">📋 Varattu ennakkoon</div><div class="c" id="resC"></div><div class="h">klikkaa: kärry vie laiturille</div></div><div id="custs"></div>`;
+  h += `<div class="sbox" id="resBox" title="Ennakkotilausten pakettiauto noutaa varatut kakut suoraan täältä"><div class="nm">📋 Varattu ennakkoon</div><div class="c" id="resC"></div><div class="h">🚐 nouto myymälästä</div></div><div id="custs"></div>`;
   h += `<div class="flbl" style="left:500px;top:587px;width:388px;text-align:center;color:#6a5240;font-size:11px;font-weight:700">Valmis kakku: <span style="color:#c86a14">━ myyntiin asiakkaille</span> · <span style="color:#5a3a9a">━ varattu ennakkotilaukseen</span></div>`;
-  h += `<div class="flbl" style="left:420px;top:668px;color:#5a3a9a">⬅ 📋 ennakkotilaukset: kärry vie varatut kakut myymälästä laiturille pakettiautoon 🚐</div>`;
   h += `<div style="position:absolute;left:960px;top:586px;font-size:11px;font-weight:700;color:#6a5240">⬇ asiakasovi</div>`;
   h += `<div style="position:absolute;left:380px;top:634px;width:700px;text-align:right;font-size:12px;color:#7a5a40;font-style:italic">Klikkaa lavaa tai hyllyä: kärry hakee. Keltareunaiset voi klikata ❄️ kylmäkaappiin.</div>`;
   h += `<div id="cart">🛒<span class="ld"></span></div>`;
@@ -1149,8 +1158,6 @@ function diag() {
     }
     if (!cb) add(1, `${who} odottaa ${TYPES[t].e} ${TYPES[t].name}a, eikä sitä ole tarpeeksi tekeillä`, `Aloita ${TYPES[t].name} (${t === 's' ? 1 : 2})`, [], [t === 's' ? 'bCakeS' : 'bCakeM'], []);
   }
-  if (S.pres.some(p => p.res > 0 && p.due - S.t < 45) && !S.tasks.some(x => x.type === 'ship') && !(S.cart.task && S.cart.task.type === 'ship'))
-    add(2, '📋 Ennakkotilauksen kakut odottavat vielä myymälässä', 'Vie ne laiturille kärryllä (V tai klikkaa violettia Varattu-laatikkoa)', [], ['bShip', 'resBox'], ['shp']);
   if (S.dock.some(p => p.cold && p.life < 18) && !S.tasks.length && !(S.cart.task && S.cart.task.type === 'unload'))
     add(2, '🥶 Kylmälava lämpenee laiturilla', 'Pura laituri kärryllä (P)', [], ['bUnload', ...S.dock.filter(p => p.cold).map(p => 'pal_' + p.id)], []);
   D.list.sort((a, b) => b.sev - a.sev);
@@ -1327,7 +1334,7 @@ function renderSide() {
   // kärry
   setTxt($('cartState'), cartStatus());
   $('bUnload').textContent = `📥 Pura laituri (${S.dock.length})`;
-  $('bShip').textContent = `📤 Vie laiturille (${G.res.s + G.res.m} 📋)`;
+  { const room = cakeColdCap() - coldN(); $('bCold').textContent = `❄️ Yöksi kylmään ${coldN()}/${cakeColdCap()}`; $('bCold').disabled = !shelfN() || room <= 0; }
   const names = { unload: '📥 purku', ship: '📤 vienti' };
   setTxt($('tasks'), S.tasks.length ? 'Jonossa: ' + S.tasks.map(t => names[t.type]).join(', ') : 'Ei jonossa olevia tehtäviä');
   // toiminnot
@@ -1370,7 +1377,7 @@ $('bCakeM').onclick = () => startCake('m');
 $('bWhip').onclick = startWhip;
 $('bSale').onclick = sale;
 $('bUnload').onclick = () => addTask('unload');
-$('bShip').onclick = () => addTask('ship');
+$('bCold').onclick = () => coldStore();
 $('bPika').onclick = () => { pika = !pika; sfx.click(); };
 addEventListener('keydown', e => {
   if (e.target.tagName === 'INPUT' || !S) return;
@@ -1378,7 +1385,7 @@ addEventListener('keydown', e => {
   if (k === ' ') { e.preventDefault(); pause(!S.paused); return; }
   if (S.paused) return;
   if (k === '1') startCake('s'); else if (k === '2') startCake('m'); else if (k === 'k') startWhip();
-  else if (k === 'p') addTask('unload'); else if (k === 'v') addTask('ship');
+  else if (k === 'p') addTask('unload'); 
 });
 
 /* ---------- Valikko ---------- */
@@ -1401,11 +1408,11 @@ $('againBtn').onclick = () => { initAudio(); newGame(); };
 $('menuBtn').onclick = showMenu;
 
 /* ---------- AI-ohjaaja (Ollama) ---------- */
-const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '22.12. klo 23.45';
+const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '23.12. klo 00.30';
 const AI = Object.assign({ on: false, url: 'http://localhost:11434', model: 'gemma3', every: 5, wait: true, hints: true }, store.get(K_AI, {}));
 const aiRun = { busy: false, next: 0, log: [], err: '', help: '', ctrl: null, calls: 0, ok: 0, ms: 0, prev: null };
 const PAGE_ORIGIN = /^https?:/.test(location.origin) ? location.origin : 'https://mikkotrasanen-hue.github.io';
-const AI_ACTS = ['aloita_kakku', 'vatkaa_kerma', 'tilaa', 'pura_laituri', 'vie_laiturille', 'kampanja', 'pikakorjaus', 'kylmakaappiin', 'pikatoimitus', 'odota'];
+const AI_ACTS = ['aloita_kakku', 'vatkaa_kerma', 'tilaa', 'pura_laituri', 'kylmavarastoon', 'kampanja', 'pikakorjaus', 'kylmakaappiin', 'pikatoimitus', 'odota'];
 function aiSchema(valid) {   // vastausmuoto sallii vain juuri nyt mahdolliset käskyt
   return { type: 'object', properties: { toimenpiteet: { type: 'array', maxItems: 6, items: { type: 'string', enum: valid } }, perustelu: { type: 'string' } }, required: ['toimenpiteet', 'perustelu'] };
 }
@@ -1417,13 +1424,18 @@ function aiCakeMax() {   // montako kakkua kustakin lajista saa aloittaa: asiakk
   const mx = Math.min(freeBowls(), ...Object.keys(RECIPE).map(k => Math.floor(G.stock[k] / RECIPE[k])), 6), d = { s: Math.max(0, aiDeficit('s')), m: Math.max(0, aiDeficit('m')) };
   return { s: d.m ? Math.min(mx, Math.max(d.s, mx - d.m)) : mx, m: d.s ? Math.min(mx, Math.max(d.m, mx - d.s)) : mx };
 }
+function aiPreShelf() { return S.pres.reduce((a, p) => a + Math.max(0, p.size - p.ready - p.coming - p.res), 0); }   // ennakkotilauksiin tarvittavat hyllykakut
+function aiColdFree() {   // montako hyllykakkua kannattaa viedä kylmävarastoon (päivän lopussa)
+  if (S.t < S.len * 0.75) return 0;
+  return Math.max(0, Math.min(shelfN() - aiPreShelf() - S.orders.length, cakeColdCap() - coldN()));
+}
 function aiValid() {
   const v = [], q = ty => S.tasks.some(x => x.type === ty) || S.cart.task && S.cart.task.type === ty && !(ty === 'unload' && S.cart.load.length);
   if (G.portions.some(p => !p.fridge) && fridgeUsed() < fridgeCap()) v.push('kylmakaappiin vaahto');
   if (G.cakes.some(c => c.stage === 'ovenQ' && !c.fridge) && fridgeUsed() < fridgeCap()) v.push('kylmakaappiin taikina');
   if (S.dock.length && (!q('unload') || S.dock.some(p => p.cold) && S.tasks.findIndex(x => x.type === 'unload') > 0)) v.push('pura_laituri');
   if (!whipBlock() && aiFoamGap() > 0) { v.push('vatkaa_kerma'); for (let n = 2; n <= Math.min(aiFoamGap(), G.stock.kerma, 6); n++) v.push('vatkaa_kerma ' + n); }
-  if (S.pres.some(pr => pr.ready + pr.coming < pr.size) && (G.res.s + G.res.m + G.shelf.s + G.shelf.m) > 0 && !q('ship')) v.push('vie_laiturille');
+  if (aiColdFree() > 0) v.push('kylmavarastoon');
   if (!cakeBlock()) { const cm = aiCakeMax(); for (const [t, l] of [['s', 'suklaa'], ['m', 'marja']]) { if (cm[t] >= 1) v.push('aloita_kakku ' + l); for (let n = 2; n <= cm[t]; n++) v.push(`aloita_kakku ${l} ${n}`); } }
   for (const i of ING) if (!aiOrderStop(i.k) && !orderBlock(i) && !S.dock.some(p => p.k === i.k) && aiNeedOrder(i)) v.push('tilaa ' + i.k);   // Mikon sääntö: vain kun alle 1/3 tai loppumassa
   for (const b of S.broken) if (!b.paid && G.money >= FIX_COST) v.push('pikakorjaus ' + (b.what === 'oven' ? 'uuni' : 'vatkain'));
@@ -1444,7 +1456,7 @@ Käskyt (muoto "toiminto kohde"):
 - vatkaa_kerma: "" = yksi annos, tai määrä, esim. "vatkaa_kerma 4" = neljä annosta kerralla
 - tilaa: sokeri, jauhot, suklaa, laatikot, munat, kerma, marjat
 - pura_laituri: "" (kärry vie lavat varastoon)
-- vie_laiturille: "" (kärry vie ennakkotilausten kakut laiturille)
+- kylmavarastoon: "" (hyllyn ylimääräiset kakut kylmävarastoon yöksi, palaavat hyllyyn huomenna aamulla; vain päivän lopussa)
 - kylmakaappiin: "vaahto" tai "taikina" (yksi annos kerrallaan, toista tarvittaessa)
 - pikakorjaus: "uuni" tai "vatkain" (25 €)
 - kampanja: "" (hyllyn kakut −50 %, vain päivän lopussa)
@@ -1454,10 +1466,11 @@ Käskyt (muoto "toiminto kohde"):
 Tärkeysjärjestys:
 0. Vika: kun uuni tai vatkain on rikki, tilaa korjaaja (pikakorjaus) HETI, ennen kaikkea muuta.
 1. Pilaantuvat AINA ensin: pura kylmälavat (munat, kerma, marjat) heti, vie yli 1 lämmin vaahtoannos ja lässähtämässä oleva taikina kylmäkaappiin.
-2. Ennakkotilaukset: aloita niihin puuttuvat kakut ja vie valmiit kakut laiturille (vie_laiturille), kun kakkuja on hyllyssä varattuna.
+2. Ennakkotilaukset: aloita niihin puuttuvat kakut. Pakettiauto noutaa varatut kakut suoraan myymälästä, niitä ei tarvitse viedä minnekään.
 2b. Kermavaahto: jokainen kakku tarvitsee 1 vaahtoannoksen, ja vatkain on yhteinen taikinan kanssa. Kun tarpeissa on vatkaa_kerma, laita se käskyihin ENNEN aloita_kakku-käskyjä määrineen (esim. "vatkaa_kerma 4"). Jos kerma (raaka-aine) on lopussa, pura kermalava tai tilaa kermaa heti.
 3. Tilaa jokainen aine kentästä tilaa_nämä_nyt (alle 1/3 maksimista tai loppuu kulutusvauhdilla ennen toimitusta). Klo 15 jälkeen tilataan vain kokonaan loppuneita aineita, kun työtä on vielä jäljellä.
-4. Asiakkaat ja varastokakut: aloita KERRALLA niin monta kakkua kuin tarpeet-listan aloita_kakku-käskyissä on (esim. "aloita_kakku marja 2"), eli käytä kaikki vapaat astiat. Yksi kakku kerrallaan on liian hidasta. Valitse laji kentän kakkuja_puuttuu_asiakkailta mukaan: aloita ENSIN ne lajit, joita jonon asiakkaat ja ennakkotilaukset odottavat. Älä tee hyllyyn lajia, jota kukaan ei odota, kun toista lajia puuttuu. Vasta sitten tee etukäteen asiakkaiden toiveiden mukaan (tarpeet-lista kertoo tavoitteen). Ei varastoon päivän viimeisellä minuutilla. Ei uusia kakkuja, jos uunijonossa on jo 2 taikinaa.
+4. Asiakkaat ja varastokakut: aloita KERRALLA niin monta kakkua kuin tarpeet-listan aloita_kakku-käskyissä on (esim. "aloita_kakku marja 2"), eli käytä kaikki vapaat astiat. Yksi kakku kerrallaan on liian hidasta. Valitse laji kentän kakkuja_puuttuu_asiakkailta mukaan: aloita ENSIN ne lajit, joita jonon asiakkaat ja ennakkotilaukset odottavat. Älä tee hyllyyn lajia, jota kukaan ei odota, kun toista lajia puuttuu. Muuten tee varastoon TÄYDELLÄ TEHOLLA koko päivän (ruuhkaan varautuminen), laji asiakkaiden toiveiden mukaan, mutta jätä vatkaimelle vuoro kermavaahdolle. Ei uusia kakkuja viimeisen 45 sekunnin aikana. Ei uusia kakkuja, jos uunijonossa on jo 2 taikinaa.
+5. Päivän lopussa: vie ylimääräiset hyllykakut kylmävarastoon (kylmavarastoon), jotka myydään huomenna täyteen hintaan. Kampanjalla (−50 %) myydään vasta ne, jotka eivät mahdu kylmävarastoon.
 
 KERMA on raaka-aine (varasto.kerma_raaka_aine), KERMAVAAHTO valmis tuote (kermavaahto_valmis_tuote). Vähissä oleva kerma korjataan TILAAMALLA. Kerman puute ei estä kakun aloittamista. Vatkaa vain, jos päällystykseen tulevia kakkuja on enemmän kuin vaahtoa valmiina tai tekeillä; ylimääräinen vaahto härskiintyy.
 
@@ -1528,7 +1541,7 @@ function aiNeeds() {
   }
   // kakkusuunnitelma: täytä kaikki vapaat astiat. Ensin ennakkotilausten ja jonon puutteet, sitten hyllypuskuri (2/laji, ruuhkassa 3)
   const ovenQ = C.filter(c => c.stage === 'ovenQ').length, cb = cakeBlock();
-  const left = S.len - S.t, buf = left < 70 ? 0 : rush() || S.t / S.len > 0.36 && S.t / S.len < 0.62 ? 3 : 2;
+  const left = S.len - S.t, buf = left < 45 ? 0 : 10;   // Mikon sääntö: varastoon täydellä teholla koko päivän
   let slots = cb ? 0 : Math.min(freeBowls(), ...Object.keys(RECIPE).map(k => Math.floor(G.stock[k] / RECIPE[k])));
   if (ovenQ >= 3) slots = 0;
   // älä aloita kakkuja, joille ei riitä kermaa vaahdoksi (varasto + tulossa olevat lavat)
@@ -1549,11 +1562,9 @@ function aiNeeds() {
       vh[t]++; slots--; continue; }
     const t = wantBuf('s') >= wantBuf('m') ? 's' : 'm';
     if (wantBuf(t) <= 0 || ovenQ >= 2) break;
-    N.push(`aloita_kakku ${LAJI[t]}: tee etukäteen hyllyyn (tavoite ${bufT(t)} ${TYPES[t].name}a valmiina tai tekeillä asiakkaiden toiveiden mukaan), astia vapaana`);
+    N.push(`aloita_kakku ${LAJI[t]}: tee varastoon täydellä teholla ruuhkaa varten (laji asiakkaiden toiveiden mukaan), astia vapaana`);
     vh[t]++; slots--;
   }
-  const shipable = G.res.s + G.res.m + S.pres.reduce((a, p) => a + Math.min(G.shelf[p.type], Math.max(0, p.size - p.ready - p.coming - p.res)), 0);
-  if (shipable > 0 && !busy('ship')) N.push(`ENSISIJAINEN vie_laiturille: ${shipable} kakkua voidaan viedä ennakkotilauksille laiturille`);
   for (const ing of ING) { const k = ing.k, why = aiNeedOrder(ing); if (why && !incoming(k) && ordOk(k) && !N.some(x => x.includes('tilaa ' + k))) N.push(`tilaa ${k}: ${k === 'kerma' ? 'kerma-raaka-ainetta (ei vaahtoa) ' : ''}${why}, tilaa nyt`); }
   if (S.dock.length && !cold && !outPal && !busy('unload')) N.push(`pura_laituri: laiturilla ${S.dock.length} lavaa, aineet eivät ole käytössä ennen purkua`);
   for (const t of ['s', 'm']) {
@@ -1563,7 +1574,8 @@ function aiNeeds() {
   if (slots0 > 0 && creamRoom < slots0 && !creamIn && ordOk('kerma') && !N.some(x => x.includes('tilaa kerma')) && ['s', 'm'].some(t => deficit(t) > 0 || wantBuf(t) > 0))
     N.push(`ENSISIJAINEN tilaa kerma: uusille kakuille ei riitä kermaa vaahdoksi (kermaa ${G.stock.kerma}, tulossa olevat kakut tarvitsevat ${Math.max(0, uncoated.length - cream)})`);
   if (cb && cb !== 'Ei vapaita astioita') { const k = Object.keys(RECIPE).find(k => G.stock[k] < RECIPE[k]); if (k && !incoming(k) && ordOk(k)) N.push(`tilaa ${k}: ${k} loppu, uutta kakkua ei voi aloittaa`); }
-  if (S.t > S.len * 0.88 && shelfN() > 0 && !S.pres.length) N.push('kampanja: päivä loppuu, hyllyn kakut menevät muuten hukkaan');
+  if (S.t > S.len * 0.86 && aiColdFree() > 0) N.push(`ENSISIJAINEN kylmavarastoon: päivä loppuu, ${aiColdFree()} hyllykakkua mahtuu kylmävarastoon ja myydään huomenna täyteen hintaan`);
+  if (S.t > S.len * 0.88 && shelfN() > Math.max(0, aiColdFree()) + aiPreShelf() && !S.pres.length) N.push('kampanja: päivä loppuu, kylmävarastoon mahtumattomat hyllyn kakut menevät muuten hukkaan');
   if (!N.length) N.push('odota: kaikki on kunnossa');
   // samat toistuvat käskyt yhdeksi riviksi, jossa on määrä ("vatkaa_kerma 3")
   const M = [], at = {};
@@ -1590,7 +1602,7 @@ function aiState() {
     kassa_eur: G.money, leipomon_maine_tähdet: G.rep,
     asiakkaat_jonossa: S.orders.map(o => ({ haluaa: LAJI[o.type], lähtee_s: Math.ceil(o.left) })),
     kakkuja_puuttuu_asiakkailta: { suklaa: Math.max(0, aiDeficit('s')), marja: Math.max(0, aiDeficit('m')) },
-    ennakkotilaukset: S.pres.map(p => ({ tilaaja: p.who, laji: LAJI[p.type], koko: p.size, laiturilla: p.ready, matkalla: p.coming, hyllyssä_varattuna: p.res, lähtee_s: Math.ceil(p.due - S.t) })),
+    ennakkotilaukset: S.pres.map(p => ({ tilaaja: p.who, laji: LAJI[p.type], koko: p.size, valmiina_varattuna: p.res, puuttuu: Math.max(0, p.size - p.res), lähtee_s: Math.ceil(p.due - S.t) })),
     hylly: { suklaa: G.shelf.s, marja: G.shelf.m },
     linja: line,
     kermavaahto_valmis_tuote: { käytettävissä_yhteensä: G.portions.length, lämpimiä_annoksia: G.portions.filter(p => !p.fridge).length, kylmäkaapissa: G.portions.filter(p => p.fridge).length, vatkaimessa_tai_jonossa: G.whips.length, kakkuja_tulossa_päällystykseen: G.cakes.filter(c => ['fill', 'mixQ', 'mix', 'pourQ', 'pour', 'ovenQ', 'bake', 'coolQ', 'cool', 'coatQ'].includes(c.stage)).length, vanhin_härskiintyy_s: G.portions.filter(p => !p.fridge).reduce((a, p) => Math.min(a, Math.ceil(p.life)), 999) },
@@ -1598,10 +1610,11 @@ function aiState() {
     rikki: { uuni: fx('oven') ? (ovenN() > 1 ? `yksi ${ovenN()} uunista, ` : '') + Math.ceil(fx('oven').tm) + ' s' : 'ei', vatkain: fx('mixer') ? Math.ceil(fx('mixer').tm) + ' s' : 'ei' },
     varasto,
     laituri: { odottaa_purkua: S.dock.map(p => p.k + (p.cold ? ` (pilaantuu ${Math.ceil(p.life)} s)` : '')), paikkoja: `${S.dock.length}/${G.dockCap}`, ohje: S.dock.length ? 'Lavat eivät ole käytössä ennen purkua: anna pura_laituri' : '' },
-    kärry: { tila: cartStatus(), jonossa: S.tasks.map(t => t.type === 'unload' ? 'pura_laituri' : 'vie_laiturille') },
+    kärry: { tila: cartStatus(), jonossa: S.tasks.map(t => t.type === 'unload' ? 'pura_laituri' : t.type) },
+    kylmävarasto_kakut: { yön_yli: coldN(), paikkoja: cakeColdCap(), voi_viedä_nyt: aiColdFree() },
     pikatoimitus: pika, tilaukset_sallittu: aiOrderStop() ? 'vain hätätilaukset (loppuneet aineet)' : true,
     tilaa_nämä_nyt: ING.filter(i => !aiOrderStop(i.k) && aiNeedOrder(i) && !incoming(i.k) && !orderBlock(i)).map(i => i.k),
-    toiminnot_nyt: { aloita_kakku: cb || 'ok (ei vaadi kermaa)', vatkaa_kerma: wb || (aiFoamGap() <= 0 ? 'EI: kermavaahtoa on jo tarpeeksi' : 'ok'), kylmakaappiin_vaahto: fridgeUsed() >= fridgeCap() ? 'EI: kylmäkaappi täynnä' : G.portions.some(p => !p.fridge) ? `ok (${G.portions.filter(p => !p.fridge).length} lämmintä annosta, kaapissa tilaa ${fridgeCap() - fridgeUsed()})` : 'ei lämmintä vaahtoa', kylmakaappiin_taikina: fridgeUsed() >= fridgeCap() ? 'EI: kylmäkaappi täynnä' : G.cakes.some(c => c.stage === 'ovenQ' && !c.fridge) ? 'ok' : 'ei uunia odottavaa taikinaa', kampanja: shelfN() ? 'ok' : 'hylly tyhjä', pura_laituri: S.dock.length || S.deliv.length ? 'ok' : 'ei lavoja', vie_laiturille: S.pres.some(pr => pr.ready + pr.coming < pr.size) ? 'ok' : 'ei avoimia ennakkotilauksia' },
+    toiminnot_nyt: { aloita_kakku: cb || 'ok (ei vaadi kermaa)', vatkaa_kerma: wb || (aiFoamGap() <= 0 ? 'EI: kermavaahtoa on jo tarpeeksi' : 'ok'), kylmakaappiin_vaahto: fridgeUsed() >= fridgeCap() ? 'EI: kylmäkaappi täynnä' : G.portions.some(p => !p.fridge) ? `ok (${G.portions.filter(p => !p.fridge).length} lämmintä annosta, kaapissa tilaa ${fridgeCap() - fridgeUsed()})` : 'ei lämmintä vaahtoa', kylmakaappiin_taikina: fridgeUsed() >= fridgeCap() ? 'EI: kylmäkaappi täynnä' : G.cakes.some(c => c.stage === 'ovenQ' && !c.fridge) ? 'ok' : 'ei uunia odottavaa taikinaa', kampanja: shelfN() ? 'ok' : 'hylly tyhjä', pura_laituri: S.dock.length || S.deliv.length ? 'ok' : 'ei lavoja', kylmavarastoon: aiColdFree() > 0 ? `ok (${aiColdFree()} kakkua)` : 'ei nyt (vain päivän lopussa ylimääräisille hyllykakuille)' },
     ...(AI.hints ? {} : { pullonkaulat: DIAG.list.slice(0, 4).map(d => `${d.msg}. Korjaus: ${d.fix}`) }),
     edellinen: aiRun.prev,
   };
@@ -1641,7 +1654,8 @@ function aiDo0(a) {
     if (coldDock && qi > 0) { S.tasks.unshift(S.tasks.splice(qi, 1)[0]); return { ok: true, txt: '📥 pura ensin' }; }
     if (queued('unload')) return { ok: false, txt: '📥 pura', why: 'purku on jo kärryn jonossa' };
     addTask('unload'); if (coldDock && S.tasks.length > 1 && S.tasks[S.tasks.length - 1].type === 'unload') S.tasks.unshift(S.tasks.pop()); return { ok: changed(), txt: '📥 pura', why: 'ei lavoja tai jono täynnä' }; }
-  if (t === 'vie_laiturille') { if (queued('ship')) return { ok: false, txt: '📤 vie', why: 'vienti on jo kärryn jonossa' }; addTask('ship'); return { ok: changed(), txt: '📤 vie', why: 'ei avoimia tilauksia tai jono täynnä' }; }
+  if (t === 'kylmavarastoon') { if (S.t < S.len * 0.75) return { ok: false, txt: '❄️ kakut', why: 'kylmävarasto on päivän loppua varten' }; const n = coldStore(); return { ok: n > 0, txt: `❄️ kakut ×${n}`, why: 'kylmävarasto täynnä tai hylly tyhjä' }; }
+  if (t === 'vie_laiturille') { return { ok: false, txt: '📤 vie', why: 'ei tarvita: pakettiauto noutaa myymälästä' }; if (queued('ship')) return { ok: false, txt: '📤 vie', why: 'vienti on jo kärryn jonossa' }; addTask('ship'); return { ok: changed(), txt: '📤 vie', why: 'ei avoimia tilauksia tai jono täynnä' }; }
   if (t === 'kampanja') { const n = shelfN(); sale(); return { ok: n > 0, txt: '🏷️ kampanja', why: 'hylly tyhjä' }; }
   if (t === 'pikakorjaus') {
     const b = S.broken.find(b => b.what === (/vat|mix/.test(k) ? 'mixer' : 'oven'));
