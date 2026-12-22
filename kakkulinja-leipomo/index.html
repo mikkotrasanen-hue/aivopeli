@@ -1368,7 +1368,7 @@ $('againBtn').onclick = () => { initAudio(); newGame(); };
 $('menuBtn').onclick = showMenu;
 
 /* ---------- AI-ohjaaja (Ollama) ---------- */
-const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '22.12. klo 11.15';
+const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '22.12. klo 11.30';
 const AI = Object.assign({ on: false, url: 'http://localhost:11434', model: 'gemma3', every: 5, wait: true, hints: true }, store.get(K_AI, {}));
 const aiRun = { busy: false, next: 0, log: [], err: '', help: '', ctrl: null, calls: 0, ok: 0, ms: 0, prev: null };
 const PAGE_ORIGIN = /^https?:/.test(location.origin) ? location.origin : 'https://mikkotrasanen-hue.github.io';
@@ -1411,6 +1411,7 @@ Käskyt (muoto "toiminto kohde"):
 - odota: ""
 
 Tärkeysjärjestys:
+0. Vika: kun uuni tai vatkain on rikki, tilaa korjaaja (pikakorjaus) HETI, ennen kaikkea muuta.
 1. Pilaantuvat AINA ensin: pura kylmälavat (munat, kerma, marjat) heti, vie yli 1 lämmin vaahtoannos ja lässähtämässä oleva taikina kylmäkaappiin.
 2. Ennakkotilaukset: aloita niihin puuttuvat kakut ja vie valmiit kakut laiturille (vie_laiturille), kun kakkuja on hyllyssä varattuna.
 3. Tilaa jokainen aine kentästä tilaa_nämä_nyt (alle 1/3 maksimista tai loppuu kulutusvauhdilla ennen toimitusta). Klo 15 jälkeen tilataan vain kokonaan loppuneita aineita, kun työtä on vielä jäljellä.
@@ -1457,6 +1458,8 @@ function aiNeeds() {
   const N = [], C = G.cakes, busy = ty => S.tasks.some(x => x.type === ty) || (S.cart.task && S.cart.task.type === ty);
   const ordOk = k => !aiOrderStop(k) && !orderBlock(INGK[k]);
   const cold = S.dock.filter(p => p.cold).sort((a, b) => a.life - b.life)[0];
+  // korjaaja tilataan aina heti, kun vika tulee (Mikon sääntö)
+  for (const b of S.broken) if (!b.paid && G.money >= FIX_COST) N.push(`ENSISIJAINEN pikakorjaus ${b.what === 'oven' ? 'uuni' : 'vatkain'}: ${b.what === 'oven' ? 'uuni' : 'vatkain'} on rikki, tilaa korjaaja HETI (muuten rikki vielä ${Math.ceil(b.tm)} s)`);
   const unloadFirst = S.tasks[0] && S.tasks[0].type === 'unload' || S.cart.task && S.cart.task.type === 'unload' && !S.cart.load.length;
   if (cold && !unloadFirst) N.push(`ENSISIJAINEN pura_laituri: kylmälava ${cold.k} pilaantuu ${Math.ceil(cold.life)} s:n päästä`);
   const outPal = S.dock.find(p => G.stock[p.k] < G.cap[p.k] / 3);
@@ -1503,7 +1506,6 @@ function aiNeeds() {
     if (n > G.stock[k] && !incoming(k) && ordOk(k)) N.push(`tilaa ${k}: ${n} ${TYPES[t].name}a tulossa, ${k}a varastossa vain ${G.stock[k]}`);
   }
   if (cb && cb !== 'Ei vapaita astioita') { const k = Object.keys(RECIPE).find(k => G.stock[k] < RECIPE[k]); if (k && !incoming(k) && ordOk(k)) N.push(`tilaa ${k}: ${k} loppu, uutta kakkua ei voi aloittaa`); }
-  for (const b of S.broken) if (!b.paid && G.money >= FIX_COST + 20) N.push(`pikakorjaus ${b.what === 'oven' ? 'uuni' : 'vatkain'}: rikki vielä ${Math.ceil(b.tm)} s`);
   if (S.t > S.len * 0.88 && shelfN() > 0 && !S.pres.length) N.push('kampanja: päivä loppuu, hyllyn kakut menevät muuten hukkaan');
   if (!N.length) N.push('odota: kaikki on kunnossa');
   return N;
