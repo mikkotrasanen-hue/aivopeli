@@ -378,7 +378,7 @@ const TYPES = { s: { e: '🍫', name: 'suklaakakku', top: 'suklaa' }, m: { e: '�
 const UPG = [
   { k: 'bowls',  name: '🥣 Uusi astia',            desc: 'Useampi kakku voi olla tekeillä.', cost: 30, max: 5 },
   { k: 'tins',   name: '🫗 Uusi kakkuvuoka',       desc: 'Useampi taikina voi odottaa uunia.', cost: 25, max: 5 },
-  { k: 'mixers', name: '🌀 Uusi vatkainkone',      desc: 'Taikina ja kerma eivät jonota toisiaan.', cost: 60, max: 2 },
+  { k: 'mixers', name: '🌀 Uusi vatkainkone',      desc: 'Taikina ja kerma eivät jonota toisiaan.', cost: 60, max: 3 },
   { k: 'racks',  name: '🌬️ Jäähdytysteline',       desc: '+2 paikkaa jäähdytykseen. Uuni ei jumitu.', cost: 30, max: 2 },
   { k: 'fridge', name: '❄️ Isompi kylmäkaappi',    desc: '+2 paikkaa taikinalle ja vaahdolle.', cost: 35, max: 2 },
   { k: 'ovens',  name: '🔥 Lisäuuni',             desc: 'Uunit paistavat yhtä aikaa. Muista jäähdytystelineet.', cost: 80, max: 2 },
@@ -1399,7 +1399,7 @@ $('againBtn').onclick = () => { initAudio(); newGame(); };
 $('menuBtn').onclick = showMenu;
 
 /* ---------- AI-ohjaaja (Ollama) ---------- */
-const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '22.12. klo 11.37';
+const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '22.12. klo 12.10';
 const AI = Object.assign({ on: false, url: 'http://localhost:11434', model: 'gemma3', every: 5, wait: true, hints: true }, store.get(K_AI, {}));
 const aiRun = { busy: false, next: 0, log: [], err: '', help: '', ctrl: null, calls: 0, ok: 0, ms: 0, prev: null };
 const PAGE_ORIGIN = /^https?:/.test(location.origin) ? location.origin : 'https://mikkotrasanen-hue.github.io';
@@ -1445,6 +1445,7 @@ Tärkeysjärjestys:
 0. Vika: kun uuni tai vatkain on rikki, tilaa korjaaja (pikakorjaus) HETI, ennen kaikkea muuta.
 1. Pilaantuvat AINA ensin: pura kylmälavat (munat, kerma, marjat) heti, vie yli 1 lämmin vaahtoannos ja lässähtämässä oleva taikina kylmäkaappiin.
 2. Ennakkotilaukset: aloita niihin puuttuvat kakut ja vie valmiit kakut laiturille (vie_laiturille), kun kakkuja on hyllyssä varattuna.
+2b. Kermavaahto: jokainen kakku tarvitsee 1 vaahtoannoksen, ja vatkain on yhteinen taikinan kanssa. Kun tarpeissa on vatkaa_kerma-rivejä, laita ne käskyihin ENNEN aloita_kakku-käskyjä, yksi vatkaa_kerma per rivi. Jos kerma (raaka-aine) on lopussa, pura kermalava tai tilaa kermaa heti.
 3. Tilaa jokainen aine kentästä tilaa_nämä_nyt (alle 1/3 maksimista tai loppuu kulutusvauhdilla ennen toimitusta). Klo 15 jälkeen tilataan vain kokonaan loppuneita aineita, kun työtä on vielä jäljellä.
 4. Asiakkaat ja varastokakut: aloita KERRALLA yhtä monta kakkua kuin tarpeet-listassa on aloita_kakku-rivejä, eli käytä kaikki vapaat astiat (toista aloita_kakku). Yksi kakku kerrallaan on liian hidasta. Valitse laji sen mukaan, mitä jonon asiakkaat ja ennakkotilaukset odottavat, pidä tekeillä tai hyllyssä noin 2 kumpaakin lajia (ruuhkassa 3). Ei varastoon päivän viimeisellä minuutilla. Ei uusia kakkuja, jos uunijonossa on jo 2 taikinaa.
 
@@ -1499,20 +1500,30 @@ function aiNeeds() {
   if (warm > 1 && room > 0) N.push(`ENSISIJAINEN kylmakaappiin vaahto: valmiina ${warm} lämmintä vaahtoannosta, vie ${Math.min(warm - 1, room)} kylmäkaappiin (jätä 1 päällystykseen), muuten ne härskiintyvät`);
   const tin = C.filter(c => c.stage === 'ovenQ' && !c.fridge && c.life < 22).length;
   if (tin && room > (warm > 1 ? warm - 1 : 0)) N.push('ENSISIJAINEN kylmakaappiin taikina: uunia odottava taikina lässähtää pian');
-  // linja seis kermavaahdon puutteeseen: vatkaus heti pilaantuvien jälkeen
-  const coatWait = C.filter(c => c.stage === 'coatQ').length, foamNow = G.portions.length + G.whips.length;
-  if (coatWait > 0 && foamNow < coatWait && G.stock.kerma >= 1) N.push(`ENSISIJAINEN vatkaa_kerma: LINJA SEIS, ${coatWait} kakkua odottaa päällystystä eikä kermavaahtoa ole (valmiina ${G.portions.length}, vatkaimessa ${G.whips.length}). Vatkaa ${Math.max(coatWait - foamNow, aiFoamGap())} kertaa`);
+  // kermavaahto: jokainen kakku tarvitsee yhden annoksen. Vatkain on yhteinen taikinan kanssa, joten vatkaus ennen uusia kakkuja
   const uncoated = C.filter(c => ['fill', 'mixQ', 'mix', 'pourQ', 'pour', 'ovenQ', 'bake', 'coolQ', 'cool', 'coatQ'].includes(c.stage));
   const cream = G.portions.length + G.whips.length, gap = uncoated.length - cream;
-  if (gap > 0 && !N.some(x => x.includes('vatkaa_kerma: LINJA SEIS'))) {
-    if (G.stock.kerma >= 1) N.push(`vatkaa_kerma: ${uncoated.length} kakkua tarvitsee kermavaahdon, mutta vaahtoa on valmiina ${G.portions.length} ja vatkaimessa ${G.whips.length}. Vatkaa kermaa ${gap} kertaa (voit laittaa saman toiminnon useamman kerran)`);
-    else if (!incoming('kerma') && ordOk('kerma')) N.push('tilaa kerma: kerma (raaka-aine) on loppu, eikä vaahtoa voi tehdä');
+  const coatWait = C.filter(c => c.stage === 'coatQ').length;
+  const late = C.filter(c => ['pour', 'ovenQ', 'bake', 'coolQ', 'cool', 'coatQ'].includes(c.stage)).length;   // jo vatkattu, tarvitsee vaahdon pian
+  const creamIn = (S.deliv.filter(d => d.k === 'kerma').length + S.dock.filter(p => p.k === 'kerma').length + S.cart.load.filter(p => p.k === 'kerma').length) * packSize(INGK.kerma);
+  if (gap > 0) {
+    const urg = late > cream ? 'ENSISIJAINEN ' : '', why = coatWait > cream ? `LINJA SEIS, ${coatWait} kakkua odottaa päällystystä` : `${uncoated.length} kakkua tulossa, vaahtoa valmiina ${G.portions.length} ja vatkaimessa ${G.whips.length}`;
+    const n = Math.min(gap, G.stock.kerma, 4);
+    for (let k = 0; k < n; k++) N.push(k === 0 ? `${urg}vatkaa_kerma: ${why}. Vaahtoa puuttuu ${gap} annosta, vatkaa nyt ${n} kertaa (yksi rivi = yksi vatkaus)` : `${urg}vatkaa_kerma: vatkaus ${k + 1}/${n}`);
+    if (G.stock.kerma < gap) {
+      if (S.dock.some(p => p.k === 'kerma') && !N.some(x => x.includes('pura_laituri'))) N.push(`ENSISIJAINEN pura_laituri: kermaa (raaka-aine) on varastossa ${G.stock.kerma}, vaahdosta puuttuu ${gap} annosta ja kermalava odottaa laiturilla`);
+      else if (!creamIn && ordOk('kerma')) N.push(`ENSISIJAINEN tilaa kerma: kermaa (raaka-aine) on ${G.stock.kerma}, mutta kakuille puuttuu ${gap} vaahtoannosta`);
+    }
   }
   // kakkusuunnitelma: täytä kaikki vapaat astiat. Ensin ennakkotilausten ja jonon puutteet, sitten hyllypuskuri (2/laji, ruuhkassa 3)
   const ovenQ = C.filter(c => c.stage === 'ovenQ').length, cb = cakeBlock();
   const left = S.len - S.t, buf = left < 70 ? 0 : rush() || S.t / S.len > 0.36 && S.t / S.len < 0.62 ? 3 : 2;
   let slots = cb ? 0 : Math.min(freeBowls(), ...Object.keys(RECIPE).map(k => Math.floor(G.stock[k] / RECIPE[k])));
   if (ovenQ >= 3) slots = 0;
+  // älä aloita kakkuja, joille ei riitä kermaa vaahdoksi (varasto + tulossa olevat lavat)
+  slots = Math.max(0, Math.min(slots, cream + G.stock.kerma + creamIn - uncoated.length));
+  // vatkain on yhteinen: jos vaahtoa pitää vatkata, jätä vatkaimelle tilaa
+  if (N.some(x => x.includes('vatkaa_kerma'))) slots = Math.min(slots, 2);
   const pipe = t => C.filter(c => c.type === t).length, vh = { s: 0, m: 0 };
   const prShort = t => S.pres.filter(p => p.type === t).reduce((a, p) => a + p.size - p.ready - p.coming - p.res, 0);
   const deficit = t => S.orders.filter(o => o.type === t).length + prShort(t) - G.shelf[t] - pipe(t) - vh[t];
@@ -1723,7 +1734,7 @@ syncAISet();
 
 /* ---------- AI: pullonkaulaseuranta ja illan hankinnat ---------- */
 const AI_RESERVE = 50;
-const BOT_UPG = { uuni: ['ovens', 'turbo'], jäähdytys: 'racks', vatkain: 'mixers', vuoat: 'tins', astiat: 'bowls', kylmäkaappi: 'fridge', laituri: 'dock', kärry: 'truck', raaka_aineet_loppu: 'store' };
+const BOT_UPG = { uuni: ['ovens', 'turbo'], jäähdytys: 'racks', vatkain: 'mixers', kermavaahto: 'mixers', vuoat: 'tins', astiat: 'bowls', kylmäkaappi: 'fridge', laituri: 'dock', kärry: 'truck', raaka_aineet_loppu: 'store' };
 function aiTrack(dt) {
   const ps = S.prevStock || (S.prevStock = { ...G.stock }), ul = S.useLog || (S.useLog = []);
   for (const k in G.stock) { if (G.stock[k] < ps[k]) ul.push([S.t, k, ps[k] - G.stock[k]]); ps[k] = G.stock[k]; }
@@ -1733,6 +1744,7 @@ function aiTrack(dt) {
   if (C.some(c => c.stage === 'coolQ')) add('jäähdytys');
   if (C.some(c => c.stage === 'mixQ' && c.wait > 1) || G.whips.some(w => w.stage === 'whipQ' && w.wait > 1)) add('vatkain');
   if (C.some(c => c.stage === 'pourQ' && c.wait > 1)) add('vuoat');
+  if (C.some(c => c.stage === 'coatQ') && !G.portions.length) add('kermavaahto');
   const want = S.orders.length + S.pres.reduce((a, p) => a + p.size - p.ready - p.coming - p.res, 0);
   if (freeBowls() <= 0 && want > shelfN() + C.length) add('astiat');
   if (fridgeUsed() >= fridgeCap() && (G.portions.some(p => !p.fridge && p.life < 20) || C.some(c => c.stage === 'ovenQ' && !c.fridge && c.life < 20))) add('kylmäkaappi');
@@ -1742,7 +1754,7 @@ function aiTrack(dt) {
 }
 const AI_SHOP_SYS = `Olet leipomon tuotantopäällikkö pelissä Kakkulinja. Työpäivä on päättynyt. Analysoi, mikä oli päivän tuotannon pullonkaula, ja päätä, mitä laitteita ja parannuksia ostetaan ennen seuraavaa päivää. Seuraava päivä on kiireisempi kuin edellinen.
 
-Saat päivän tuloksen, pullonkaulat (montako sekuntia kukin pullonkaula oli päivän aikana päällä, päivä on noin 180 s) ja ostettavat parannukset hintoineen. Pullonkaulat ja niitä korjaavat hankinnat: uuni → ovens (lisäuuni, paistaa samaan aikaan; usein paras korjaus) tai turbo (kiertoilmauuni, nopeuttaa kaikkia uuneja), jäähdytys → racks (jäähdytysteline), vatkain → mixers (vatkainkone), vuoat → tins (kakkuvuoka), astiat → bowls (astia), kylmäkaappi → fridge, laituri → dock (leveämpi laituri), kärry → truck (sähkötrukki), raaka_aineet_loppu → store (isompi varasto).
+Saat päivän tuloksen, pullonkaulat (montako sekuntia kukin pullonkaula oli päivän aikana päällä, päivä on noin 180 s) ja ostettavat parannukset hintoineen. Pullonkaulat ja niitä korjaavat hankinnat: uuni → ovens (lisäuuni, paistaa samaan aikaan; usein paras korjaus) tai turbo (kiertoilmauuni, nopeuttaa kaikkia uuneja), jäähdytys → racks (jäähdytysteline), vatkain → mixers (vatkainkone), kermavaahto (päällystys odotti vaahtoa) → mixers (vatkainkone, vaahto ja taikina eivät jonota toisiaan), vuoat → tins (kakkuvuoka), astiat → bowls (astia), kylmäkaappi → fridge, laituri → dock (leveämpi laituri), kärry → truck (sähkötrukki), raaka_aineet_loppu → store (isompi varasto).
 
 Säännöt: korjaa ensin suurin pullonkaula. Jätä kassaan vähintään ${AI_RESERVE} € raaka-aineisiin. Älä osta asioita, joista ei ollut haittaa. Vastaa vain JSON: {"pullonkaula": "lyhyt nimi", "perustelu": "2–3 lausetta suomeksi", "osta": ["avain", ...]}. Avaimet: ${UPG.map(u => u.k).join(', ')}. Tyhjä lista tarkoittaa, ettei osteta mitään.`;
 const AI_SHOP_SCHEMA = { type: 'object', properties: { pullonkaula: { type: 'string' }, perustelu: { type: 'string' }, osta: { type: 'array', maxItems: 5, items: { type: 'string', enum: UPG.map(u => u.k) } } }, required: ['pullonkaula', 'perustelu', 'osta'] };
