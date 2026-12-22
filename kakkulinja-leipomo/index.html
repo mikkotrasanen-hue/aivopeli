@@ -1401,13 +1401,21 @@ $('againBtn').onclick = () => { initAudio(); newGame(); };
 $('menuBtn').onclick = showMenu;
 
 /* ---------- AI-ohjaaja (Ollama) ---------- */
-const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '22.12. klo 13.00';
+const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '22.12. klo 23.45';
 const AI = Object.assign({ on: false, url: 'http://localhost:11434', model: 'gemma3', every: 5, wait: true, hints: true }, store.get(K_AI, {}));
 const aiRun = { busy: false, next: 0, log: [], err: '', help: '', ctrl: null, calls: 0, ok: 0, ms: 0, prev: null };
 const PAGE_ORIGIN = /^https?:/.test(location.origin) ? location.origin : 'https://mikkotrasanen-hue.github.io';
 const AI_ACTS = ['aloita_kakku', 'vatkaa_kerma', 'tilaa', 'pura_laituri', 'vie_laiturille', 'kampanja', 'pikakorjaus', 'kylmakaappiin', 'pikatoimitus', 'odota'];
 function aiSchema(valid) {   // vastausmuoto sallii vain juuri nyt mahdolliset käskyt
   return { type: 'object', properties: { toimenpiteet: { type: 'array', maxItems: 6, items: { type: 'string', enum: valid } }, perustelu: { type: 'string' } }, required: ['toimenpiteet', 'perustelu'] };
+}
+function aiDeficit(t) {   // montako kakkua lajia t puuttuu jonon asiakkailta ja ennakkotilauksilta (hylly ja tekeillä olevat vähennetty)
+  const pr = S.pres.filter(p => p.type === t).reduce((a, p) => a + p.size - p.ready - p.coming - p.res, 0);
+  return S.orders.filter(o => o.type === t).length + pr - G.shelf[t] - G.cakes.filter(c => c.type === t).length;
+}
+function aiCakeMax() {   // montako kakkua kustakin lajista saa aloittaa: asiakkaiden puuttuvat lajit ensin (pelin esto)
+  const mx = Math.min(freeBowls(), ...Object.keys(RECIPE).map(k => Math.floor(G.stock[k] / RECIPE[k])), 6), d = { s: Math.max(0, aiDeficit('s')), m: Math.max(0, aiDeficit('m')) };
+  return { s: d.m ? Math.min(mx, Math.max(d.s, mx - d.m)) : mx, m: d.s ? Math.min(mx, Math.max(d.m, mx - d.s)) : mx };
 }
 function aiValid() {
   const v = [], q = ty => S.tasks.some(x => x.type === ty) || S.cart.task && S.cart.task.type === ty && !(ty === 'unload' && S.cart.load.length);
@@ -1416,7 +1424,7 @@ function aiValid() {
   if (S.dock.length && (!q('unload') || S.dock.some(p => p.cold) && S.tasks.findIndex(x => x.type === 'unload') > 0)) v.push('pura_laituri');
   if (!whipBlock() && aiFoamGap() > 0) { v.push('vatkaa_kerma'); for (let n = 2; n <= Math.min(aiFoamGap(), G.stock.kerma, 6); n++) v.push('vatkaa_kerma ' + n); }
   if (S.pres.some(pr => pr.ready + pr.coming < pr.size) && (G.res.s + G.res.m + G.shelf.s + G.shelf.m) > 0 && !q('ship')) v.push('vie_laiturille');
-  if (!cakeBlock()) { const mx = Math.min(freeBowls(), ...Object.keys(RECIPE).map(k => Math.floor(G.stock[k] / RECIPE[k])), 6); for (const l of ['suklaa', 'marja']) { v.push('aloita_kakku ' + l); for (let n = 2; n <= mx; n++) v.push(`aloita_kakku ${l} ${n}`); } }
+  if (!cakeBlock()) { const cm = aiCakeMax(); for (const [t, l] of [['s', 'suklaa'], ['m', 'marja']]) { if (cm[t] >= 1) v.push('aloita_kakku ' + l); for (let n = 2; n <= cm[t]; n++) v.push(`aloita_kakku ${l} ${n}`); } }
   for (const i of ING) if (!aiOrderStop(i.k) && !orderBlock(i) && !S.dock.some(p => p.k === i.k) && aiNeedOrder(i)) v.push('tilaa ' + i.k);   // Mikon sääntö: vain kun alle 1/3 tai loppumassa
   for (const b of S.broken) if (!b.paid && G.money >= FIX_COST) v.push('pikakorjaus ' + (b.what === 'oven' ? 'uuni' : 'vatkain'));
   if (shelfN() > 0 && S.t > S.len * 0.75) v.push('kampanja');
@@ -1449,7 +1457,7 @@ Tärkeysjärjestys:
 2. Ennakkotilaukset: aloita niihin puuttuvat kakut ja vie valmiit kakut laiturille (vie_laiturille), kun kakkuja on hyllyssä varattuna.
 2b. Kermavaahto: jokainen kakku tarvitsee 1 vaahtoannoksen, ja vatkain on yhteinen taikinan kanssa. Kun tarpeissa on vatkaa_kerma, laita se käskyihin ENNEN aloita_kakku-käskyjä määrineen (esim. "vatkaa_kerma 4"). Jos kerma (raaka-aine) on lopussa, pura kermalava tai tilaa kermaa heti.
 3. Tilaa jokainen aine kentästä tilaa_nämä_nyt (alle 1/3 maksimista tai loppuu kulutusvauhdilla ennen toimitusta). Klo 15 jälkeen tilataan vain kokonaan loppuneita aineita, kun työtä on vielä jäljellä.
-4. Asiakkaat ja varastokakut: aloita KERRALLA niin monta kakkua kuin tarpeet-listan aloita_kakku-käskyissä on (esim. "aloita_kakku marja 2"), eli käytä kaikki vapaat astiat. Yksi kakku kerrallaan on liian hidasta. Valitse laji sen mukaan, mitä jonon asiakkaat ja ennakkotilaukset odottavat, pidä tekeillä tai hyllyssä noin 2 kumpaakin lajia (ruuhkassa 3). Ei varastoon päivän viimeisellä minuutilla. Ei uusia kakkuja, jos uunijonossa on jo 2 taikinaa.
+4. Asiakkaat ja varastokakut: aloita KERRALLA niin monta kakkua kuin tarpeet-listan aloita_kakku-käskyissä on (esim. "aloita_kakku marja 2"), eli käytä kaikki vapaat astiat. Yksi kakku kerrallaan on liian hidasta. Valitse laji kentän kakkuja_puuttuu_asiakkailta mukaan: aloita ENSIN ne lajit, joita jonon asiakkaat ja ennakkotilaukset odottavat. Älä tee hyllyyn lajia, jota kukaan ei odota, kun toista lajia puuttuu. Vasta sitten tee etukäteen asiakkaiden toiveiden mukaan (tarpeet-lista kertoo tavoitteen). Ei varastoon päivän viimeisellä minuutilla. Ei uusia kakkuja, jos uunijonossa on jo 2 taikinaa.
 
 KERMA on raaka-aine (varasto.kerma_raaka_aine), KERMAVAAHTO valmis tuote (kermavaahto_valmis_tuote). Vähissä oleva kerma korjataan TILAAMALLA. Kerman puute ei estä kakun aloittamista. Vatkaa vain, jos päällystykseen tulevia kakkuja on enemmän kuin vaahtoa valmiina tai tekeillä; ylimääräinen vaahto härskiintyy.
 
@@ -1531,7 +1539,8 @@ function aiNeeds() {
   const pipe = t => C.filter(c => c.type === t).length, vh = { s: 0, m: 0 };
   const prShort = t => S.pres.filter(p => p.type === t).reduce((a, p) => a + p.size - p.ready - p.coming - p.res, 0);
   const deficit = t => S.orders.filter(o => o.type === t).length + prShort(t) - G.shelf[t] - pipe(t) - vh[t];
-  const wantBuf = t => buf - (G.shelf[t] - G.res[t] + pipe(t) + vh[t] - S.orders.filter(o => o.type === t).length - prShort(t));
+  const dm = S.dem || { s: 1, m: 1 }, share = t => (dm[t] + 1) / (dm.s + dm.m + 2), bufT = t => buf ? Math.max(1, Math.round(buf * 2 * share(t))) : 0;
+  const wantBuf = t => bufT(t) - (G.shelf[t] - G.res[t] + pipe(t) + vh[t] - S.orders.filter(o => o.type === t).length - prShort(t));
   const urgency = t => Math.min(999, ...S.orders.filter(o => o.type === t).map(o => o.left), ...S.pres.filter(p => p.type === t).map(p => p.due - S.t));
   while (slots > 0) {
     const ts = ['s', 'm'].filter(t => deficit(t) > 0).sort((a, b) => urgency(a) - urgency(b));
@@ -1540,7 +1549,7 @@ function aiNeeds() {
       vh[t]++; slots--; continue; }
     const t = wantBuf('s') >= wantBuf('m') ? 's' : 'm';
     if (wantBuf(t) <= 0 || ovenQ >= 2) break;
-    N.push(`aloita_kakku ${LAJI[t]}: tee etukäteen hyllyyn (tavoite ${buf} kumpaakin lajia valmiina tai tekeillä), astia vapaana`);
+    N.push(`aloita_kakku ${LAJI[t]}: tee etukäteen hyllyyn (tavoite ${bufT(t)} ${TYPES[t].name}a valmiina tai tekeillä asiakkaiden toiveiden mukaan), astia vapaana`);
     vh[t]++; slots--;
   }
   const shipable = G.res.s + G.res.m + S.pres.reduce((a, p) => a + Math.min(G.shelf[p.type], Math.max(0, p.size - p.ready - p.coming - p.res)), 0);
@@ -1580,6 +1589,7 @@ function aiState() {
     kello: fmtClock(S.t, S.len), päivä: `${G.day}/${DAYS}`, ovet_suljetaan_s: Math.max(0, Math.round(S.len - S.t)), ruuhkatunti: rush(),
     kassa_eur: G.money, leipomon_maine_tähdet: G.rep,
     asiakkaat_jonossa: S.orders.map(o => ({ haluaa: LAJI[o.type], lähtee_s: Math.ceil(o.left) })),
+    kakkuja_puuttuu_asiakkailta: { suklaa: Math.max(0, aiDeficit('s')), marja: Math.max(0, aiDeficit('m')) },
     ennakkotilaukset: S.pres.map(p => ({ tilaaja: p.who, laji: LAJI[p.type], koko: p.size, laiturilla: p.ready, matkalla: p.coming, hyllyssä_varattuna: p.res, lähtee_s: Math.ceil(p.due - S.t) })),
     hylly: { suklaa: G.shelf.s, marja: G.shelf.m },
     linja: line,
@@ -1616,7 +1626,7 @@ function aiDo0(a) {
     if (!ty) return { ok: false, txt: 'aloita_kakku ?', why: 'tuntematon laji' };
     why = cakeBlock(); const lack = Object.keys(RECIPE).find(k => G.stock[k] < RECIPE[k]); if (lack && S.dock.some(p => p.k === lack)) why += ` (${lack}-lava odottaa laiturilla: anna pura_laituri)`; startCake(ty); return { ok: changed(), txt: `aloita ${TYPES[ty].e}`, why };
   }
-  if (t === 'vatkaa_kerma') { if (aiFoamGap() <= 0) return { ok: false, txt: 'vatkaa 🥛', why: 'kermavaahtoa on jo tarpeeksi tuleville kakuille (vatkaa vasta, kun kakkuja on tulossa enemmän kuin vaahtoannoksia)' }; why = whipBlock(); startWhip(); { const w = G.whips[G.whips.length - 1], qs = G.cakes.filter(c => c.stage === 'mixQ').map(c => c.q); if (w && w.stage === 'whipQ' && qs.length) w.q = Math.min(...qs) - 0.5; } /* tekoälyn vatkaus ohittaa jonossa odottavat taikinat */ return { ok: changed(), txt: 'vatkaa 🥛', why }; }
+  if (t === 'vatkaa_kerma') { if (aiFoamGap() <= 0) return { ok: false, txt: 'vatkaa 🥛', why: 'kermavaahtoa on jo tarpeeksi tuleville kakuille (vatkaa vasta, kun kakkuja on tulossa enemmän kuin vaahtoannoksia)' }; why = whipBlock(); startWhip(); { const w = G.whips[G.whips.length - 1], qs = G.cakes.filter(c => c.stage === 'mixQ').map(c => c.q); const soon = G.cakes.filter(c => ['pour', 'ovenQ', 'bake', 'coolQ', 'cool', 'coatQ'].includes(c.stage)).length; if (w && w.stage === 'whipQ' && qs.length && soon > G.portions.length + G.whips.length - 1) w.q = Math.min(...qs) - 0.5; } /* vatkaus ohittaa jonon taikinat vain, kun jo paistuva kakku tarvitsee vaahdon; muuten asiakkaiden taikinat ensin */ return { ok: changed(), txt: 'vatkaa 🥛', why }; }
   if (t === 'tilaa') {
     const raw = String(a.kohde || '');   // sana voittaa emojin: "🍬suklaa" = suklaa
     const i = (k && ING.find(i => norm(i.k) === k || norm(i.name) === k || k.startsWith(norm(i.k).slice(0, 4)))) || ING.find(i => raw.includes(i.e));
@@ -1759,6 +1769,8 @@ syncAISet();
 const AI_RESERVE = 50;
 const BOT_UPG = { uuni: ['ovens', 'turbo'], jäähdytys: 'racks', vatkain: 'mixers', kermavaahto: 'mixers', vuoat: 'tins', astiat: 'bowls', kylmäkaappi: 'fridge', laituri: 'dock', kärry: 'truck', raaka_aineet_loppu: 'store' };
 function aiTrack(dt) {
+  const dm = S.dem || (S.dem = { s: 0, m: 0, seen: new Set() });
+  for (const o of S.orders) if (!dm.seen.has(o)) { dm.seen.add(o); dm[o.type]++; }
   const ps = S.prevStock || (S.prevStock = { ...G.stock }), ul = S.useLog || (S.useLog = []);
   for (const k in G.stock) { if (G.stock[k] < ps[k]) ul.push([S.t, k, ps[k] - G.stock[k]]); ps[k] = G.stock[k]; }
   while (ul.length && ul[0][0] < S.t - 60) ul.shift();
