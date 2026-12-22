@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kakkulinja – leipomo</title>
-<meta name="claude:search" content="Kakkulinja, työpöytäversio leipomopelistä. Leipomon pohjapiirros ylhäältä: lastaussilta, varasto, kylmiö, tuotantosali, myymälä ja käytävä. Raaka-aineet tilataan tukusta, auto tuo lavat lastaussillalle ja kärry kuljettaa ne varastoon. Kakut kulkevat astiat, vatkain, vuoat, uuni, jäähdytys, päällystys ja pakkaus. Suklaa- ja marjakakut, ennakkotilaukset viedään kärryllä laiturille pakettiautoon. Kolme vaikeustasoa, numeroidut nuolet näyttävät prosessin järjestyksen ja punainen pullonkaulailmoitus kertoo, mikä linjan pysäyttää ja miten sen korjaa. Viisi päivää, top 10.">
+<meta name="claude:search" content="Kakkulinja, työpöytäversio leipomopelistä. Leipomon pohjapiirros ylhäältä: lastaussilta, varasto, kylmiö, tuotantosali, myymälä ja käytävä. Raaka-aineet tilataan tukusta, auto tuo lavat lastaussillalle ja kärry kuljettaa ne varastoon. Kakut kulkevat astiat, vatkain, vuoat, uuni, jäähdytys, päällystys ja pakkaus. Suklaa- ja marjakakut. Oranssi nuoli vie valmiin kakun myyntihyllyyn asiakkaille, violetti nuoli varattuna ennakkotilaukseen, josta kärry vie sen laiturille pakettiautoon. Kolme vaikeustasoa, numeroidut nuolet näyttävät prosessin järjestyksen ja punainen pullonkaulailmoitus kertoo, mikä linjan pysäyttää ja miten sen korjaa. Viisi päivää, top 10.">
 <style>
-  :root { --wall:#5a463a; --floor:#d9cbb6; --ink:#3a2a20; --acc:#d9822b; --ok:#2f8f5b; --bad:#c8412b; --cold:#3d8fc4; --warn:#e0a400; }
+  :root { --pre:#7a4fc4; --wall:#5a463a; --floor:#d9cbb6; --ink:#3a2a20; --acc:#d9822b; --ok:#2f8f5b; --bad:#c8412b; --cold:#3d8fc4; --warn:#e0a400; }
   * { box-sizing:border-box; }
   html,body { margin:0; height:100%; background:#2b2420; color:var(--ink); overflow:hidden;
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-user-select:none; user-select:none; }
@@ -32,7 +32,7 @@
   .room h3 { margin:0; position:absolute; top:5px; left:10px; font-size:14px; color:var(--wall); letter-spacing:.5px; text-transform:uppercase; }
   .door { position:absolute; height:8px; background:#f4ece0; z-index:1; }
   .st { position:absolute; width:108px; height:156px; border-radius:12px; background:#fff; border:3px solid #a08a74; box-shadow:0 3px 0 #0002; }
-  .st .nm { position:absolute; top:4px; left:0; right:0; text-align:center; font-size:12.5px; font-weight:700; }
+  .st .nm { position:absolute; top:4px; left:0; right:0; text-align:center; font-size:12px; font-weight:700; white-space:nowrap; letter-spacing:-.2px; }
   .st.busy { border-color:var(--acc); background:#fff6ea; }
   .st.jam { border-color:var(--bad); background:#fde9e4; animation:pulse 1s infinite; }
   .st.cold { background:#eaf4fb; border-color:#8cbcdc; }
@@ -79,7 +79,7 @@
   #van { position:absolute; left:44px; top:736px; font-size:50px; transition:left 1s ease-in, opacity 1s; z-index:5; transform:scaleX(-1); }
   #van.go { left:-140px; }
   #outList { position:absolute; left:30px; top:596px; width:182px; display:flex; flex-direction:column; gap:5px; }
-  .po { background:#fff; border:2px solid var(--cold); border-radius:8px; padding:3px 6px; font-size:12.5px; font-weight:700; display:flex; justify-content:space-between; }
+  .po { background:#fff; border:2px solid var(--pre); border-radius:8px; padding:3px 6px; font-size:12.5px; font-weight:700; display:flex; justify-content:space-between; }
   .po.hurry { border-color:var(--bad); background:#fde9e4; }
   .po.full { border-color:var(--ok); background:#e7f5ec; }
   /* Kärry */
@@ -88,23 +88,30 @@
   #cart .ld { position:absolute; left:40px; top:-12px; background:var(--wall); color:#fff; font-size:12px; font-weight:700; border-radius:8px; padding:1px 6px; white-space:nowrap; }
   #cart .ld:empty { display:none; }
   /* Myymälä */
-  #shelfBox { position:absolute; left:918px; top:76px; width:166px; height:112px; background:#fff; border:3px solid #a08a74; border-radius:12px; text-align:center; cursor:pointer; }
-  #shelfBox:hover { border-color:var(--acc); }
-  #shelfBox .nm { font-size:12.5px; font-weight:700; margin-top:4px; }
-  #shelfBox .c { font-size:24px; font-weight:800; margin-top:2px; font-variant-numeric:tabular-nums; }
-  #shelfBox .h { font-size:10.5px; color:#6a5240; margin-top:4px; }
-  #custs { position:absolute; left:918px; top:200px; width:166px; display:flex; flex-direction:column; gap:5px; }
+  .sbox { position:absolute; left:918px; width:166px; background:#fff; border:3px solid var(--acc); border-radius:12px; text-align:center; }
+  #saleBox { top:76px; height:92px; }
+  #resBox { top:462px; height:92px; border-color:var(--pre); background:#f4eefc; cursor:pointer; }
+  #resBox:hover { box-shadow:0 0 0 3px #7a4fc455; }
+  .sbox .nm { font-size:12.5px; font-weight:700; margin-top:4px; }
+  .sbox .c { font-size:22px; font-weight:800; margin-top:2px; font-variant-numeric:tabular-nums; }
+  .sbox .h { font-size:10.5px; color:#6a5240; margin-top:3px; line-height:1.2; }
+  #resBox .nm, #resBox .h { color:#5a3a9a; }
+  .flbl { position:absolute; font-size:11.5px; font-weight:800; white-space:nowrap; z-index:3; pointer-events:none; }
+  #flow > path.pre { stroke:var(--pre); stroke-width:5; }
+  #flow > path.pre.run { stroke-dasharray:12 7; }
+  #flow > path.sale { stroke:var(--acc); stroke-width:5; }
+  #custs { position:absolute; left:918px; top:196px; width:166px; display:flex; flex-direction:column; gap:5px; }
   .cu { background:#fff; border-radius:8px; padding:3px 6px 6px; font-size:22px; position:relative; display:flex; align-items:center; gap:4px; border:2px solid #e8d8c6; }
   .cu small { font-size:12px; font-weight:700; margin-left:auto; font-variant-numeric:tabular-nums; }
   .cu i { position:absolute; left:4px; bottom:2px; height:3px; border-radius:2px; }
   .cu.hurry { border-color:var(--bad); }
   #flow { position:absolute; left:0; top:0; width:1100px; height:848px; pointer-events:none; z-index:2; overflow:visible; }
-  #flow path { fill:none; stroke:var(--acc); stroke-width:6; stroke-linecap:round; }
-  #flow path.k { stroke:var(--cold); stroke-dasharray:7 6; stroke-width:4; }
-  #flow path.f { stroke:#8cbcdc; stroke-dasharray:3 5; stroke-width:3; }
-  #flow path.in { stroke:#a08a74; stroke-width:4; }
-  #flow path.run { stroke-dasharray:10 7; animation:flow .8s linear infinite; }
-  #flow path.bad { stroke:var(--bad); stroke-width:7; stroke-dasharray:none; animation:none; }
+  #flow > path { fill:none; stroke:var(--acc); stroke-width:6; stroke-linecap:round; }
+  #flow > path.k { stroke:var(--cold); stroke-dasharray:7 6; stroke-width:4; }
+  #flow > path.f { stroke:#8cbcdc; stroke-dasharray:3 5; stroke-width:3; }
+  #flow > path.in { stroke:#a08a74; stroke-width:4; }
+  #flow > path.run { stroke-dasharray:10 7; animation:flow .8s linear infinite; }
+  #flow > path.bad { stroke:var(--bad); stroke-width:7; stroke-dasharray:none; animation:none; }
   @keyframes flow { to { stroke-dashoffset:-17; } }
   .stno { display:inline-block; width:17px; height:17px; border-radius:50%; background:var(--acc); color:#fff; font-size:11px; line-height:17px; text-align:center; margin-right:3px; }
   #jamBox { position:absolute; left:250px; top:742px; width:830px; z-index:8; display:none; background:var(--bad); color:#fff; border-radius:12px; padding:7px 14px;
@@ -397,7 +404,7 @@ const ST = {
   mixer:  { x: C2, y: R1, no: 2, nm: '🌀 Vatkain' },
   tins:   { x: C3, y: R1, no: 3, nm: '🫗 Vuoat' },
   oven:   { x: C3, y: R2, no: 4, nm: '🔥 Uuni' },
-  rack:   { x: C2, y: R2, no: 5, nm: '🌬️ Jäähdytys' },
+  rack:   { x: C2, y: R2, no: 5, nm: 'Jäähdytys' },
   cream:  { x: C1, y: R2, nm: '🍦 Kerma&shy;vaahto' },
   fridge: { x: C1, y: R3, nm: '❄️ Kylmä&shy;kaappi' },
   coat:   { x: C2, y: R3, no: 6, nm: '🎂 Päällystys' },
@@ -415,11 +422,14 @@ const FLOW = [
   ['a6', 'M558,409 V418 H666 V417', 'k', 'cream'],
   ['fr', 'M530,413 V423', 'f'],
   ['a7', 'M738,506 H774', '', 'packQ'],
-  ['a8', 'M876,506 H912', ''],
+  ['a8', 'M876,506 H912', 'pre'],
+  ['a9', 'M886,506 H899 V122 H912', 'sale'],
+  ['a10', 'M1000,170 V188', 'sale'],
+  ['shp', 'M1000,556 V664 H246 V716 H206', 'pre'],
 ];
 const CY = 712;                                 // käytävän keskilinja
 const NODE = { dockIn: { x: 120, y: 482 }, dockOut: { x: 120, y: 556 }, store: { x: 357, y: 650 }, shop: { x: 1000, y: 650 }, park: { x: 660, y: CY } };
-const SHOP_PT = { x: 990, y: 120 };
+const SHOP_PT = { x: 985, y: 112 }, DEST_PT = { cust: { x: 960, y: 210 }, shelf: { x: 985, y: 112 }, res: { x: 985, y: 500 } }, DEST = {};
 function dockSlot(i) { return { x: 36 + (i % 2) * 88, y: 168 + Math.floor(i / 2) * 96 }; }
 function storeTile(i) {
   const ing = ING[i];
@@ -884,13 +894,13 @@ function cakeReady(c) {
   const o = S.orders.filter(o => o.type === c.type).sort((a, b) => a.left - b.left)[0];
   const pr = S.pres.filter(p => p.type === c.type && p.ready + p.coming + p.res < p.size).sort((a, b) => a.due - b.due)[0];
   if (pr && (!o || pr.due - S.t < o.left + 10)) {
-    pr.res++; G.res[c.type]++; sfx.ding();
+    pr.res++; G.res[c.type]++; sfx.ding(); DEST[c.id] = 'res';
     banner(`📋 ${TYPES[c.type].e} varattu: ${pr.who}. Vie laiturille (V)`, 'resTip');
   } else if (o) {
-    S.orders = S.orders.filter(x => x !== o); sell(o);
+    S.orders = S.orders.filter(x => x !== o); sell(o); DEST[c.id] = 'cust';
     banner(`${o.who} sai ${TYPES[c.type].e} kakkunsa! +${PRICE}${o.left / o.total > 0.5 ? ' +' + TIP : ''} €`);
   } else {
-    G.shelf[c.type]++; sfx.ding();
+    G.shelf[c.type]++; sfx.ding(); DEST[c.id] = 'shelf';
   }
 }
 
@@ -1022,13 +1032,13 @@ function buildPlan() {
   h += `<div class="door" style="left:620px;top:604px;width:60px"></div>`;
   // virtausnuolet
   h += `<svg id="flow" viewBox="0 0 1100 848"><defs>` +
-    [['mo', '#d9822b'], ['mb', '#c8412b'], ['mk', '#3d8fc4'], ['mi', '#a08a74'], ['mf', '#8cbcdc']].map(([id, c]) =>
+    [['mo', '#d9822b'], ['mp', '#7a4fc4'], ['mb', '#c8412b'], ['mk', '#3d8fc4'], ['mi', '#a08a74'], ['mf', '#8cbcdc']].map(([id, c]) =>
       `<marker id="${id}" viewBox="0 0 10 10" refX="3" refY="5" markerUnits="userSpaceOnUse" markerWidth="13" markerHeight="13" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${c}" stroke="none"/></marker>`).join('') +
     `</defs>` + FLOW.map(f => `<path id="fl_${f[0]}" d="${f[1]}" class="${f[2]}"/>`).join('') + `</svg>`;
   // laiturin lavapaikat
   for (let i = 0; i < 6; i++) { const p = dockSlot(i); h += `<div class="slotmark" id="dslot${i}" style="left:${p.x}px;top:${p.y}px"></div>`; }
   h += `<div style="position:absolute;left:30px;top:142px;font-size:11.5px;font-weight:700;color:#6a5240" id="dockLbl">Lavapaikat</div>`;
-  h += `<div style="position:absolute;left:30px;top:574px;font-size:11.5px;font-weight:700;color:#6a5240">📤 Lähtevät ennakkotilaukset</div>`;
+  h += `<div style="position:absolute;left:30px;top:574px;font-size:11.5px;font-weight:800;color:#5a3a9a">📋 Lähtevät ennakkotilaukset 🚐</div>`;
   h += `<div id="outList"></div><div id="truck">🚛</div><div id="van">🚐</div>`;
   // varasto
   ING.forEach((i, n) => { const t = storeTile(n);
@@ -1039,7 +1049,10 @@ function buildPlan() {
     h += `<div class="sub" id="sub_${k}" style="left:${s.x}px;top:${s.y + 138}px"></div>`; }
   h += `<div id="jamBox"></div>`;
   // myymälä
-  h += `<div id="shelfBox" data-a="ship" title="Klikkaa: vie kakkuja ennakkotilaukseen"><div class="nm">🎂 Hylly</div><div class="c" id="shelfC"></div><div class="h">klikkaa: vie 📋 laiturille</div></div><div id="custs"></div>`;
+  h += `<div class="sbox" id="saleBox" title="Myyntihylly: jonossa oleva asiakas saa kakun suoraan, ylimääräiset jäävät tänne myyntiin"><div class="nm">🛍️ Myyntihylly</div><div class="c" id="saleC"></div><div class="h">asiakkaille ↓</div></div>`;
+  h += `<div class="sbox" id="resBox" data-a="ship" title="Klikkaa: kärry vie varatut kakut laiturille"><div class="nm">📋 Varattu ennakkoon</div><div class="c" id="resC"></div><div class="h">klikkaa: kärry vie laiturille</div></div><div id="custs"></div>`;
+  h += `<div class="flbl" style="left:500px;top:587px;width:388px;text-align:center;color:#6a5240;font-size:11px;font-weight:700">Valmis kakku: <span style="color:#c86a14">━ myyntiin asiakkaille</span> · <span style="color:#5a3a9a">━ varattu ennakkotilaukseen</span></div>`;
+  h += `<div class="flbl" style="left:420px;top:668px;color:#5a3a9a">⬅ 📋 ennakkotilaukset: kärry vie varatut kakut myymälästä laiturille pakettiautoon 🚐</div>`;
   h += `<div style="position:absolute;left:960px;top:586px;font-size:11px;font-weight:700;color:#6a5240">⬇ asiakasovi</div>`;
   h += `<div style="position:absolute;left:380px;top:634px;width:700px;text-align:right;font-size:12px;color:#7a5a40;font-style:italic">Klikkaa lavaa tai hyllyä: kärry hakee. Keltareunaiset voi klikata ❄️ kylmäkaappiin.</div>`;
   h += `<div id="cart">🛒<span class="ld"></span></div>`;
@@ -1121,7 +1134,7 @@ function diag() {
     if (!cb) add(1, `${who} odottaa ${TYPES[t].e} ${TYPES[t].name}a, eikä sitä ole tarpeeksi tekeillä`, `Aloita ${TYPES[t].name} (${t === 's' ? 1 : 2})`, [], [t === 's' ? 'bCakeS' : 'bCakeM'], []);
   }
   if (S.pres.some(p => p.res > 0 && p.due - S.t < 45) && !S.tasks.some(x => x.type === 'ship') && !(S.cart.task && S.cart.task.type === 'ship'))
-    add(2, '📋 Ennakkotilauksen kakut ovat vielä hyllyssä', 'Vie ne laiturille kärryllä (V tai klikkaa hyllyä)', [], ['bShip', 'shelfBox'], []);
+    add(2, '📋 Ennakkotilauksen kakut odottavat vielä myymälässä', 'Vie ne laiturille kärryllä (V tai klikkaa violettia Varattu-laatikkoa)', [], ['bShip', 'resBox'], ['shp']);
   if (S.dock.some(p => p.cold && p.life < 18) && !S.tasks.length && !(S.cart.task && S.cart.task.type === 'unload'))
     add(2, '🥶 Kylmälava lämpenee laiturilla', 'Pura laituri kärryllä (P)', [], ['bUnload', ...S.dock.filter(p => p.cold).map(p => 'pal_' + p.id)], []);
   D.list.sort((a, b) => b.sev - a.sev);
@@ -1137,9 +1150,11 @@ function renderDiag() {
   for (const f of FLOW) {
     const el = $('fl_' + f[0]); if (!el) continue;
     const bad = DIAG.arrows.has(f[0]);
-    const cls = (f[2] || '') + (bad ? ' bad' : (!f[2] && anyCake ? ' run' : ''));
+    const shipping = S.cart.task && S.cart.task.type === 'ship' || S.tasks.some(t => t.type === 'ship');
+    const on = f[0] === 'shp' ? shipping : f[0] === 'a8' ? G.res.s + G.res.m > 0 || shipping : f[0] === 'a9' || f[0] === 'a10' ? anyCake : !f[2] && anyCake;
+    const cls = (f[2] || '') + (bad ? ' bad' : on ? ' run' : '');
     if (el.getAttribute('class') !== cls) el.setAttribute('class', cls.trim());
-    const m = bad ? 'mb' : f[2] === 'k' ? 'mk' : f[2] === 'in' ? 'mi' : f[2] === 'f' ? 'mf' : 'mo';
+    const m = bad ? 'mb' : f[2] === 'pre' ? 'mp' : f[2] === 'k' ? 'mk' : f[2] === 'in' ? 'mi' : f[2] === 'f' ? 'mf' : 'mo';
     if (el._m !== m) { el._m = m; el.setAttribute('marker-end', `url(#${m})`); if (f[2] === 'f') el.setAttribute('marker-start', `url(#${m})`); }
   }
 }
@@ -1199,8 +1214,8 @@ function renderPlan() {
   }
   for (const id in tokEls) if (!seen[id]) {
     const el = tokEls[id]; delete tokEls[id]; delete el.dataset.a;
-    if (id[0] === 'c') setPos(el, SHOP_PT.x, SHOP_PT.y); else if (id[0] === 'p') { const s = ST.coat; setPos(el, s.x + 40, s.y + 50); }
-    el.classList.add('gone'); setTimeout(() => el.remove(), 500);
+    if (id[0] === 'c') { const d = DEST_PT[DEST[id.slice(1)]] || SHOP_PT; delete DEST[id.slice(1)]; setPos(el, d.x, d.y); } else if (id[0] === 'p') { const s = ST.coat; setPos(el, s.x + 40, s.y + 50); }
+    setTimeout(() => el.classList.add('gone'), 550); setTimeout(() => el.remove(), 1000);
   }
 
   // asemien tila
@@ -1264,10 +1279,11 @@ function renderPlan() {
   setTxt(cart.querySelector('.ld'), ld);
 
   // myymälä
-  setTxt($('shelfC'), `🍫${G.shelf.s} &nbsp;🍓${G.shelf.m}` + (G.res.s + G.res.m ? `<div style="font-size:13px;color:var(--cold)">📋 varattu: ${G.res.s ? '🍫' + G.res.s + ' ' : ''}${G.res.m ? '🍓' + G.res.m : ''}</div>` : ''));
-  const os = [...S.orders].sort((a, b) => a.left - b.left).slice(0, 8);
+  setTxt($('saleC'), `🍫${G.shelf.s} &nbsp;🍓${G.shelf.m}`);
+  setTxt($('resC'), `🍫${G.res.s} &nbsp;🍓${G.res.m}`);
+  const os = [...S.orders].sort((a, b) => a.left - b.left).slice(0, 5);
   setTxt($('custs'), os.map(o => `<div class="cu${o.left < 20 ? ' hurry' : ''}">${o.who}<span style="font-size:18px">${TYPES[o.type].e}</span><small>${Math.ceil(o.left)} s</small><i style="width:${150 * o.left / o.total}px;background:${o.left < 20 ? 'var(--bad)' : 'var(--ok)'}"></i></div>`).join('') +
-    (S.orders.length > 8 ? `<div class="note">+${S.orders.length - 8} jonossa</div>` : '') + (!S.orders.length ? `<div class="note">${S.closed ? 'Kaikki palveltu!' : 'Ei jonoa'}</div>` : ''));
+    (S.orders.length > 5 ? `<div class="note">+${S.orders.length - 5} jonossa</div>` : '') + (!S.orders.length ? `<div class="note">${S.closed ? 'Kaikki palveltu!' : 'Ei jonoa'}</div>` : ''));
 }
 
 function cartStatus() {
@@ -1368,7 +1384,7 @@ $('againBtn').onclick = () => { initAudio(); newGame(); };
 $('menuBtn').onclick = showMenu;
 
 /* ---------- AI-ohjaaja (Ollama) ---------- */
-const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '22.12. klo 11.30';
+const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '22.12. klo 11.28';
 const AI = Object.assign({ on: false, url: 'http://localhost:11434', model: 'gemma3', every: 5, wait: true, hints: true }, store.get(K_AI, {}));
 const aiRun = { busy: false, next: 0, log: [], err: '', help: '', ctrl: null, calls: 0, ok: 0, ms: 0, prev: null };
 const PAGE_ORIGIN = /^https?:/.test(location.origin) ? location.origin : 'https://mikkotrasanen-hue.github.io';
