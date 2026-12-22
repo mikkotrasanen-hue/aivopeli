@@ -52,6 +52,10 @@
   .tk.frz { background:#e2f1fb; border-color:#8cbcdc; }
   .tk.gone { opacity:0; }
   .tk.big { width:56px; height:56px; font-size:32px; }
+  .raw { display:block; width:21px; height:21px; border-radius:50%; border:3px solid #8a8f96; font-style:normal;
+    background:radial-gradient(circle at 40% 35%, #fff6cf 0 30%, #f1dc8a 70%); box-shadow:inset 0 -2px 0 #d9c070; }
+  .raw.bk { background:radial-gradient(circle at 40% 35%, #f6d98a 0 25%, #d99a3d 75%); box-shadow:inset 0 -2px 0 #a8641f; }
+  .tk.big .raw { width:38px; height:38px; border-width:4px; }
   /* Varasto */
   .ing { position:absolute; border-radius:10px; background:#fff; border:2px solid #c9b49c; text-align:center; cursor:pointer; }
   .ing:hover { border-color:var(--acc); }
@@ -255,7 +259,7 @@
         <li><b>Aloita kakku</b> (näppäimet 1 ja 2): astiaan 🍬1 🌾2 🥚3. Kakku kulkee itse: vatkain → vuoka → uuni → <b>jäähdytys</b> → päällystys → pakkaus → myymälä.</li>
         <li><b>Jäähdytys:</b> uunista tullut kakku tarvitsee paikan jäähdytystelineeltä. Jos teline on täynnä, kakku jää uuniin ja uuni seisoo.</li>
         <li><b>🥛 Vatkaa kermaa</b> (K): yksi kerma = vaahto yhteen kakkuun. Päällystys vie vaahdon ja 🍫 koristeen tai 🍓 marjat. Pakkaus vie 📦 laatikon.</li>
-        <li>Uunia odottava taikina lässähtää 40 s:ssa ja vaahto härskiintyy 45 s:ssa. <b>Klikkaa</b> niitä, niin ne siirtyvät <b>❄️ kylmäkaappiin</b>.</li>
+        <li>Uunia odottava taikina lässähtää 40 s:ssa ja vaahto härskiintyy 45 s:ssa. <b>Klikkaa</b> niitä, niin ne siirtyvät <b>❄️ kylmäkaappiin</b> varalle. Kaapista ne otetaan käyttöön itsestään, kun lämpimät on käytetty. Raaka taikina näkyy vaaleana vuokana, paistuva kullanruskeana.</li>
         <li><b>⚠️ Pullonkaula:</b> jos linja jumittaa, punainen ilmoitus kertoo syyn ja korjauksen, jumittava asema ja nuoli muuttuvat punaisiksi ja korjaava nappi vilkkuu.</li>
         <li><b>🔧</b> Uuni tai vatkain voi hajota. Se korjaantuu 30 s:ssa, tai klikkaa 🔧 ja maksa 25 €.</li>
       </ul>
@@ -377,7 +381,8 @@ const UPG = [
   { k: 'mixers', name: '🌀 Uusi vatkainkone',      desc: 'Taikina ja kerma eivät jonota toisiaan.', cost: 60, max: 2 },
   { k: 'racks',  name: '🌬️ Jäähdytysteline',       desc: '+2 paikkaa jäähdytykseen. Uuni ei jumitu.', cost: 30, max: 2 },
   { k: 'fridge', name: '❄️ Isompi kylmäkaappi',    desc: '+2 paikkaa taikinalle ja vaahdolle.', cost: 35, max: 2 },
-  { k: 'turbo',  name: '🔥 Kiertoilmauuni',        desc: 'Paistoaika 12 s → 8 s.', cost: 90, max: 1 },
+  { k: 'ovens',  name: '🔥 Lisäuuni',             desc: 'Uunit paistavat yhtä aikaa. Muista jäähdytystelineet.', cost: 80, max: 2 },
+  { k: 'turbo',  name: '🔥 Kiertoilmauunit',        desc: 'Kaikkien uunien paistoaika 12 s → 8 s.', cost: 90, max: 1 },
   { k: 'truck',  name: '🛻 Sähkötrukki',           desc: 'Kärry 70 % nopeampi, kantaa 3 lavaa tai 6 kakkua.', cost: 70, max: 1 },
   { k: 'dock',   name: '🚚 Leveämpi laituri',      desc: 'Laiturille mahtuu 6 lavaa (nyt 4).', cost: 30, max: 1 },
   { k: 'store',  name: '📦 Isompi varasto',        desc: 'Varaston koko ja toimituserät ×1,5.', cost: 40, max: 1 },
@@ -478,7 +483,7 @@ function newGame() {
   const stock = {}, cap = {};
   for (const i of ING) { stock[i.k] = i.start; cap[i.k] = i.cap; }
   G = { day: hashDay ? +hashDay[1] : 1, money: LEVELS[level].money, level, rep: 5, stock, cap, packMul: 1,
-        bowls: 2, tins: 2, mixers: 1, racks: 2, turbo: 0, store: 0, fridgeLv: 0, truck: 0, dockCap: 4, tips: {},
+        bowls: 2, tins: 2, mixers: 1, ovens: 1, racks: 2, turbo: 0, store: 0, fridgeLv: 0, truck: 0, dockCap: 4, tips: {},
         cakes: [], whips: [], portions: [], shelf: { s: 0, m: 0 }, res: { s: 0, m: 0 },
         total: { sold: 0, missed: 0, income: 0, spend: 0, spoiled: 0 } };
   if (hashDay) G.money = LEVELS[level].money + 60 * (G.day - 1);
@@ -586,7 +591,7 @@ function tap(a, id) {
     x.fridge = true; x.flife = FRIDGE_LIFE; G.tips[a] = 1; sfx.click();
   } else if (a === 'fcake') {
     const c = G.cakes.find(c => c.id === id && c.fridge); if (!c) return;
-    c.fridge = false; c.prio = true; sfx.click(); banner('🍰 Taikina kylmäkaapista uuniin seuraavaksi');
+    c.fridge = false; c.prio = true; sfx.click(); banner('Raaka taikina kylmäkaapista uuniin seuraavaksi');
   } else if (a === 'fcream') {
     const p = G.portions.find(p => p.id === id && p.fridge); if (!p) return;
     p.fridge = false; p.prio = true; sfx.click(); banner('🍦 Vaahto kylmäkaapista päällystykseen seuraavaksi');
@@ -726,13 +731,16 @@ function update(dt) {
       if (what === 'mixer') {
         const act = [...G.cakes.filter(c => c.stage === 'mix'), ...G.whips.filter(w => w.stage === 'whip')].filter(x => !x.frozen);
         if (act.length > mixOk - 1 && act.length) act[act.length - 1].frozen = true;
+      } else {
+        const act = G.cakes.filter(c => c.stage === 'bake' && !c.frozen);
+        if (act.length > ovenN() - 1 && act.length) act[act.length - 1].frozen = true;
       }
       banner(what === 'oven' ? `🔧 Uuni hajosi! Klikkaa 🔧 (${FIX_COST} €) tai odota ${BREAK_TIME} s` : `🔧 Vatkain hajosi! Klikkaa 🔧 (${FIX_COST} €) tai odota ${BREAK_TIME} s`, null, 4); sfx.sad();
     }
   }
   for (const b of S.broken) {
     b.tm -= dt;
-    if (b.tm <= 0) { b.done = true; banner(b.what === 'oven' ? '✅ Uuni korjattu' : '✅ Vatkain korjattu'); if (b.what === 'mixer') { for (const x of [...G.cakes, ...G.whips]) if (x.frozen) { x.frozen = false; break; } } }
+    if (b.tm <= 0) { b.done = true; banner(b.what === 'oven' ? '✅ Uuni korjattu' : '✅ Vatkain korjattu'); if (b.what === 'mixer') { for (const x of [...G.cakes.filter(c => c.stage === 'mix'), ...G.whips]) if (x.frozen) { x.frozen = false; break; } } else { const x = G.cakes.find(c => c.stage === 'bake' && c.frozen); if (x) x.frozen = false; } }
   }
   S.broken = S.broken.filter(b => !b.done);
   if (rush() && !S.rushSaid) { S.rushSaid = true; banner('🔥 Ruuhkatunti alkaa! Asiakkaita tulee tiheään', null, 3.5); }
@@ -802,7 +810,7 @@ function update(dt) {
       if (!G.tips.tin && !c.fridge && c.life < 22) banner('Vinkki: klikkaa uunia odottavaa taikinaa, niin se siirtyy ❄️ kylmäkaappiin', 'tipTin', 3.5);
     }
     if (c.stage.endsWith('Q')) { c.wait += dt; continue; }
-    if (c.frozen || (c.stage === 'bake' && S.broken.some(b => b.what === 'oven'))) continue;
+    if (c.frozen) continue;
     c.tm -= dt;
     if (c.tm > 0) continue;
     if (c.stage === 'fill') toQ(c, 'mixQ');
@@ -864,10 +872,11 @@ function allocate() {
   // jäähdytys: uunista telineelle, vuoka vapautuu
   let freeRack = G.racks - rackUsed();
   for (const c of byQ('coolQ')) { if (freeRack <= 0) break; c.stage = 'cool'; c.tm = T.cool; c.tin = false; freeRack--; }
-  // uuni (1 kerrallaan, jäähtymätön kakku tukkii)
-  if (!G.cakes.some(c => c.stage === 'bake' || c.stage === 'coolQ') && !S.broken.some(b => b.what === 'oven')) {
-    const c = byQ('ovenQ').sort((a, b) => (b.prio ? 1 : 0) - (a.prio ? 1 : 0) || (a.fridge ? 1 : 0) - (b.fridge ? 1 : 0) || a.q - b.q)[0];
-    if (c) { c.stage = 'bake'; c.tm = G.turbo ? 8 : T.bake; c.fridge = false; c.prio = false; }
+  // uunit (yksi kakku per uuni, jäähtymätön kakku tukkii uuninsa, rikkinäinen uuni ei paista)
+  let freeOven = ovenFree();
+  for (const c of byQ('ovenQ').sort((a, b) => (b.prio ? 1 : 0) - (a.prio ? 1 : 0) || (a.fridge ? 1 : 0) - (b.fridge ? 1 : 0) || a.q - b.q)) {
+    if (freeOven <= 0) break;
+    c.stage = 'bake'; c.tm = G.turbo ? 8 : T.bake; c.fridge = false; c.prio = false; freeOven--;
   }
   // päällystys (1 kerrallaan)
   if (!G.cakes.some(c => c.stage === 'coat') && G.portions.length) {
@@ -882,6 +891,10 @@ function allocate() {
   // pakkaus
   if (!G.cakes.some(c => c.stage === 'pack')) { const c = byQ('packQ')[0]; if (c && G.stock.laatikot >= 1) { G.stock.laatikot--; c.stage = 'pack'; c.tm = T.pack; } }
 }
+function ovenN() { return G.ovens || 1; }
+function ovenBroken() { return S ? S.broken.filter(b => b.what === 'oven').length : 0; }
+function ovenUsed() { return G.cakes.filter(c => (c.stage === 'bake' && !c.frozen) || c.stage === 'coolQ').length; }
+function ovenFree() { return ovenN() - ovenBroken() - ovenUsed(); }
 function byQ(st) { return G.cakes.filter(c => c.stage === st).sort((a, b) => a.q - b.q); }
 
 function sell(o) {
@@ -936,12 +949,12 @@ function endDay() {
   showScreen('dayEnd');
 }
 function upgLevel(u) {
-  return { bowls: G.bowls - 2, tins: G.tins - 2, mixers: G.mixers - 1, racks: (G.racks - 2) / 2, fridge: G.fridgeLv, dock: (G.dockCap - 4) / 2 }[u.k] ?? G[u.k];
+  return { bowls: G.bowls - 2, tins: G.tins - 2, mixers: G.mixers - 1, ovens: ovenN() - 1, racks: (G.racks - 2) / 2, fridge: G.fridgeLv, dock: (G.dockCap - 4) / 2 }[u.k] ?? G[u.k];
 }
 function renderUpg() {
   $('upgList').innerHTML = '<h2 style="font-size:18px">Hankinnat</h2>' + UPG.map((u, n) => {
     const lv = upgLevel(u), maxed = lv >= u.max;
-    const have = { bowls: G.bowls, tins: G.tins, mixers: G.mixers, racks: G.racks, fridge: fridgeCap() }[u.k];
+    const have = { ovens: ovenN(), bowls: G.bowls, tins: G.tins, mixers: G.mixers, racks: G.racks, fridge: fridgeCap() }[u.k];
     return `<div class="upg"><div class="t">${u.name}${have !== undefined ? ` (nyt ${have})` : ''}<small>${u.desc}</small></div>` +
       `<button data-u="${n}" ${maxed || G.money < u.cost ? 'disabled' : ''}>${maxed ? 'Hankittu' : u.cost + ' €'}</button></div>`;
   }).join('') + `<p class="note">Kassassa ${G.money} €. Jätä rahaa raaka-aineisiin.</p>`;
@@ -950,7 +963,8 @@ function renderUpg() {
 function buy(u) {
   if (G.money < u.cost || upgLevel(u) >= u.max) return;
   G.money -= u.cost; G.total.spend += u.cost;
-  if (u.k === 'bowls') G.bowls++; else if (u.k === 'tins') G.tins++; else if (u.k === 'mixers') G.mixers++;
+  if (u.k === 'ovens') G.ovens = ovenN() + 1;
+  else if (u.k === 'bowls') G.bowls++; else if (u.k === 'tins') G.tins++; else if (u.k === 'mixers') G.mixers++;
   else if (u.k === 'racks') G.racks += 2; else if (u.k === 'turbo') G.turbo = 1; else if (u.k === 'truck') G.truck = 1;
   else if (u.k === 'dock') G.dockCap = 6; else if (u.k === 'fridge') G.fridgeLv++;
   else if (u.k === 'store') { G.store = 1; G.packMul = 1.5; for (const i of ING) G.cap[i.k] = Math.round(i.cap * 1.5); }
@@ -1113,11 +1127,11 @@ function diag() {
   }
   if (C.some(c => c.stage === 'coolQ' && c.wait > 1.5))
     add(2, '🌬️ Jäähdytysteline täynnä: uuni ei pääse tyhjenemään', coatJam ? 'Syy on päällystyksessä, korjaa se ensin. Illalla voit ostaa lisää telineitä.' : 'Odota hetki. Illalla voit ostaa lisää jäähdytystelineitä.', ['rack', 'oven'], [], ['a4']);
-  if (ob) add(2, '🔧 Uuni on rikki', ob.paid ? 'Korjaaja on tulossa' : `Klikkaa 🔧 uunissa (${FIX_COST} €) tai odota ${Math.ceil(ob.tm)} s`, ['oven'], ['fix_oven'], ['a3']);
+  if (ob) add(2, ovenN() > 1 ? '🔧 Yksi uuneista on rikki' : '🔧 Uuni on rikki', ob.paid ? 'Korjaaja on tulossa' : `Klikkaa 🔧 uunissa (${FIX_COST} €) tai odota ${Math.ceil(ob.tm)} s`, ['oven'], ['fix_oven'], ['a3']);
   if (mb) add(2, '🔧 Vatkain on rikki', mb.paid ? 'Korjaaja on tulossa' : `Klikkaa 🔧 vatkaimessa (${FIX_COST} €) tai odota ${Math.ceil(mb.tm)} s`, ['mixer'], ['fix_mixer'], ['a1']);
   const oq = C.filter(c => c.stage === 'ovenQ' && !c.fridge), low = oq.some(c => c.life < 15);
-  if (low) add(2, '🫠 Uunia odottava taikina on lässähtämässä', 'Klikkaa keltareunaista 🍰-taikinaa, niin se siirtyy ❄️ kylmäkaappiin', ['tins'], [], ['a3']);
-  else if (oq.length >= 2) add(1, `🔥 Uuni on linjan pullonkaula: ${oq.length} taikinaa jonossa`, 'Älä aloita uusia kakkuja ennen kuin uuni vapautuu. Kylmäkaappi auttaa odottamaan.', ['oven'], [], ['a3']);
+  if (low) add(2, '🫠 Uunia odottava taikina on lässähtämässä', 'Klikkaa keltareunaista raakaa taikinavuokaa, niin se siirtyy ❄️ kylmäkaappiin', ['tins'], [], ['a3']);
+  else if (oq.length >= 2) add(1, `🔥 ${ovenN() > 1 ? 'Uunit ovat' : 'Uuni on'} linjan pullonkaula: ${oq.length} taikinaa jonossa`, 'Kylmäkaappi auttaa odottamaan. Illalla voit ostaa lisäuunin tai kiertoilmauunin.', ['oven'], [], ['a3']);
   if (wait('pourQ') > 3) add(1, '🫗 Vuoat loppu: taikina odottaa astiassa', 'Uuni ei vedä enempää. Illalla voit ostaa vuokia.', ['tins', 'bowls'], [], ['a2']);
   if (!mb && wait('mixQ') > 4) add(1, '🌀 Vatkain on ruuhkassa', 'Vatkaa kermaa vain tarpeeseen. Illalla voit ostaa toisen vatkaimen.', ['mixer'], [], ['a1']);
   // kysyntä ilman tuotantoa
@@ -1177,7 +1191,7 @@ function renderPlan() {
   const seen = {};
   for (const it of items) {
     const g = groups[it.loc] = (groups[it.loc] || 0) + 1;
-    const big = it.loc === 'oven';
+    const big = it.loc === 'oven' && ovenN() === 1;
     const pos = cell(it.loc, g - 1, big);
     let el = tokEls[it.id];
     if (!el) { el = document.createElement('div'); el.className = 'tk'; setPos(el, pos.x, pos.y); $('plan').appendChild(el); tokEls[it.id] = el; }
@@ -1190,9 +1204,9 @@ function renderPlan() {
       else if (c.stage === 'mix') { html = '🥣' + pctBar(c.tm, T.mix); if (c.frozen) cls += ' frz'; }
       else if (c.stage === 'pourQ') html = '🫕';
       else if (c.stage === 'pour') html = '🫗' + pctBar(c.tm, T.pour);
-      else if (c.stage === 'ovenQ' && c.fridge) { html = '🍰' + lifeBar(c.flife, FRIDGE_LIFE, 30); cls += ' frz tap'; a = 'fcake'; }
-      else if (c.stage === 'ovenQ') { html = '🍰' + lifeBar(c.life, BATTER_LIFE, 15); cls += ' tap'; a = 'tin'; }
-      else if (c.stage === 'bake') html = '🍰' + pctBar(c.tm, G.turbo ? 8 : T.bake);
+      else if (c.stage === 'ovenQ' && c.fridge) { html = '<i class="raw"></i>' + lifeBar(c.flife, FRIDGE_LIFE, 30); cls += ' frz tap'; a = 'fcake'; }
+      else if (c.stage === 'ovenQ') { html = '<i class="raw"></i>' + lifeBar(c.life, BATTER_LIFE, 15); cls += ' tap'; a = 'tin'; }
+      else if (c.stage === 'bake') html = '<i class="raw bk"></i>' + pctBar(c.tm, G.turbo ? 8 : T.bake);
       else if (c.stage === 'coolQ') html = '🍞';
       else if (c.stage === 'cool') html = '🍞' + pctBar(c.tm, T.cool);
       else if (c.stage === 'coatQ') html = '🍞';
@@ -1209,7 +1223,7 @@ function renderPlan() {
     }
     setTxt(el, html); setCls(el, cls);
     if (a) { el.dataset.a = a; el.dataset.id = aid; } else delete el.dataset.a;
-    el.title = a === 'tin' ? 'Odottaa uunia. Klikkaa: kylmäkaappiin' : a === 'cream' ? 'Klikkaa: kylmäkaappiin' : a === 'fcake' ? 'Klikkaa: uuniin seuraavaksi' : a === 'fcream' ? 'Klikkaa: käytä seuraavaksi' : '';
+    el.title = a === 'tin' ? 'Raaka taikina vuoassa, odottaa uunia. Klikkaa: kylmäkaappiin' : a === 'cream' ? 'Kermavaahto. Klikkaa: kylmäkaappiin' : a === 'fcake' ? 'Raaka taikina kylmäkaapissa. Menee uuniin itsestään, kun lämpimät taikinat on paistettu. Klikkaa: uuniin seuraavaksi' : a === 'fcream' ? 'Kermavaahto kylmäkaapissa. Päällystys ottaa sen itsestään, kun pöydän vaahdot on käytetty. Klikkaa: käytä seuraavaksi' : '';
     setPos(el, pos.x, pos.y);
   }
   for (const id in tokEls) if (!seen[id]) {
@@ -1224,13 +1238,14 @@ function renderPlan() {
     bowls: [`${C.filter(c => c.bowl).length}/${G.bowls} astiaa`, jam.pourQ, C.some(c => c.bowl)],
     mixer: [brk('mixer') ? 'RIKKI' : `${C.filter(c => c.stage === 'mix').length + G.whips.filter(w => w.stage === 'whip').length}/${G.mixers} · jono ${C.filter(c => c.stage === 'mixQ').length + G.whips.filter(w => w.stage === 'whipQ').length}`, jam.mixQ || brk('mixer'), C.some(c => c.stage === 'mix')],
     tins: [`${C.filter(c => c.tin).length}/${G.tins} vuokaa`, jam.ovenQ, C.some(c => c.tin)],
-    oven: [brk('oven') ? 'RIKKI' : C.some(c => c.stage === 'coolQ') ? 'odottaa telinettä!' : (b => b ? `${Math.ceil(b.tm)} s` : 'vapaa')(C.find(c => c.stage === 'bake')), jam.coolQ || brk('oven'), C.some(c => c.stage === 'bake')],
+    oven: [ovenN() > 1 ? `${ovenUsed()}/${ovenN()} käytössä${brk('oven') ? ' · 1 RIKKI' : ''}${C.some(c => c.stage === 'coolQ') ? ' · odottaa telinettä' : ''}` : brk('oven') ? 'RIKKI' : C.some(c => c.stage === 'coolQ') ? 'odottaa telinettä!' : (b => b ? `${Math.ceil(b.tm)} s` : 'vapaa')(C.find(c => c.stage === 'bake')), jam.coolQ || brk('oven'), C.some(c => c.stage === 'bake')],
     rack: [`${rackUsed()}/${G.racks} paikkaa`, jam.coolQ, rackUsed() > 0],
     coat: ['vaahto + 🍫 tai 🍓', jam.coatQ, C.some(c => c.stage === 'coat')],
     cream: [`${G.portions.filter(p => !p.fridge).length} annosta`, false, false],
-    fridge: [`${fridgeUsed()}/${fridgeCap()} paikkaa`, false, false],
+    fridge: [`${fridgeUsed()}/${fridgeCap()} · varalla`, false, false],
     pack: [`📦 laatikoita ${G.stock.laatikot}`, jam.packQ, C.some(c => c.stage === 'pack')],
   };
+  setTxt($('st_oven').querySelector('.nm'), `<span class="stno">4</span>🔥 ${ovenN() > 1 ? 'Uunit ×' + ovenN() : 'Uuni'}`);
   for (const k in stInfo) {
     const [sub, j, busy] = stInfo[k];
     const el = $('st_' + k);
@@ -1384,7 +1399,7 @@ $('againBtn').onclick = () => { initAudio(); newGame(); };
 $('menuBtn').onclick = showMenu;
 
 /* ---------- AI-ohjaaja (Ollama) ---------- */
-const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '22.12. klo 11.28';
+const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '22.12. klo 11.37';
 const AI = Object.assign({ on: false, url: 'http://localhost:11434', model: 'gemma3', every: 5, wait: true, hints: true }, store.get(K_AI, {}));
 const aiRun = { busy: false, next: 0, log: [], err: '', help: '', ctrl: null, calls: 0, ok: 0, ms: 0, prev: null };
 const PAGE_ORIGIN = /^https?:/.test(location.origin) ? location.origin : 'https://mikkotrasanen-hue.github.io';
@@ -1542,8 +1557,8 @@ function aiState() {
     hylly: { suklaa: G.shelf.s, marja: G.shelf.m },
     linja: line,
     kermavaahto_valmis_tuote: { käytettävissä_yhteensä: G.portions.length, lämpimiä_annoksia: G.portions.filter(p => !p.fridge).length, kylmäkaapissa: G.portions.filter(p => p.fridge).length, vatkaimessa_tai_jonossa: G.whips.length, kakkuja_tulossa_päällystykseen: G.cakes.filter(c => ['fill', 'mixQ', 'mix', 'pourQ', 'pour', 'ovenQ', 'bake', 'coolQ', 'cool', 'coatQ'].includes(c.stage)).length, vanhin_härskiintyy_s: G.portions.filter(p => !p.fridge).reduce((a, p) => Math.min(a, Math.ceil(p.life)), 999) },
-    kapasiteetti: { astioita_vapaana: freeBowls(), vatkaimia: G.mixers, jäähdytyspaikkoja_vapaana: G.racks - rackUsed(), kylmäkaappi: `${fridgeUsed()}/${fridgeCap()}` },
-    rikki: { uuni: fx('oven') ? Math.ceil(fx('oven').tm) + ' s' : 'ei', vatkain: fx('mixer') ? Math.ceil(fx('mixer').tm) + ' s' : 'ei' },
+    kapasiteetti: { astioita_vapaana: freeBowls(), vatkaimia: G.mixers, uuneja: ovenN(), uuneja_vapaana: Math.max(0, ovenFree()), jäähdytyspaikkoja_vapaana: G.racks - rackUsed(), kylmäkaappi: `${fridgeUsed()}/${fridgeCap()}` },
+    rikki: { uuni: fx('oven') ? (ovenN() > 1 ? `yksi ${ovenN()} uunista, ` : '') + Math.ceil(fx('oven').tm) + ' s' : 'ei', vatkain: fx('mixer') ? Math.ceil(fx('mixer').tm) + ' s' : 'ei' },
     varasto,
     laituri: { odottaa_purkua: S.dock.map(p => p.k + (p.cold ? ` (pilaantuu ${Math.ceil(p.life)} s)` : '')), paikkoja: `${S.dock.length}/${G.dockCap}`, ohje: S.dock.length ? 'Lavat eivät ole käytössä ennen purkua: anna pura_laituri' : '' },
     kärry: { tila: cartStatus(), jonossa: S.tasks.map(t => t.type === 'unload' ? 'pura_laituri' : 'vie_laiturille') },
@@ -1708,7 +1723,7 @@ syncAISet();
 
 /* ---------- AI: pullonkaulaseuranta ja illan hankinnat ---------- */
 const AI_RESERVE = 50;
-const BOT_UPG = { uuni: 'turbo', jäähdytys: 'racks', vatkain: 'mixers', vuoat: 'tins', astiat: 'bowls', kylmäkaappi: 'fridge', laituri: 'dock', kärry: 'truck', raaka_aineet_loppu: 'store' };
+const BOT_UPG = { uuni: ['ovens', 'turbo'], jäähdytys: 'racks', vatkain: 'mixers', vuoat: 'tins', astiat: 'bowls', kylmäkaappi: 'fridge', laituri: 'dock', kärry: 'truck', raaka_aineet_loppu: 'store' };
 function aiTrack(dt) {
   const ps = S.prevStock || (S.prevStock = { ...G.stock }), ul = S.useLog || (S.useLog = []);
   for (const k in G.stock) { if (G.stock[k] < ps[k]) ul.push([S.t, k, ps[k] - G.stock[k]]); ps[k] = G.stock[k]; }
@@ -1727,7 +1742,7 @@ function aiTrack(dt) {
 }
 const AI_SHOP_SYS = `Olet leipomon tuotantopäällikkö pelissä Kakkulinja. Työpäivä on päättynyt. Analysoi, mikä oli päivän tuotannon pullonkaula, ja päätä, mitä laitteita ja parannuksia ostetaan ennen seuraavaa päivää. Seuraava päivä on kiireisempi kuin edellinen.
 
-Saat päivän tuloksen, pullonkaulat (montako sekuntia kukin pullonkaula oli päivän aikana päällä, päivä on noin 180 s) ja ostettavat parannukset hintoineen. Pullonkaulat ja niitä korjaavat hankinnat: uuni → turbo (kiertoilmauuni), jäähdytys → racks (jäähdytysteline), vatkain → mixers (vatkainkone), vuoat → tins (kakkuvuoka), astiat → bowls (astia), kylmäkaappi → fridge, laituri → dock (leveämpi laituri), kärry → truck (sähkötrukki), raaka_aineet_loppu → store (isompi varasto).
+Saat päivän tuloksen, pullonkaulat (montako sekuntia kukin pullonkaula oli päivän aikana päällä, päivä on noin 180 s) ja ostettavat parannukset hintoineen. Pullonkaulat ja niitä korjaavat hankinnat: uuni → ovens (lisäuuni, paistaa samaan aikaan; usein paras korjaus) tai turbo (kiertoilmauuni, nopeuttaa kaikkia uuneja), jäähdytys → racks (jäähdytysteline), vatkain → mixers (vatkainkone), vuoat → tins (kakkuvuoka), astiat → bowls (astia), kylmäkaappi → fridge, laituri → dock (leveämpi laituri), kärry → truck (sähkötrukki), raaka_aineet_loppu → store (isompi varasto).
 
 Säännöt: korjaa ensin suurin pullonkaula. Jätä kassaan vähintään ${AI_RESERVE} € raaka-aineisiin. Älä osta asioita, joista ei ollut haittaa. Vastaa vain JSON: {"pullonkaula": "lyhyt nimi", "perustelu": "2–3 lausetta suomeksi", "osta": ["avain", ...]}. Avaimet: ${UPG.map(u => u.k).join(', ')}. Tyhjä lista tarkoittaa, ettei osteta mitään.`;
 const AI_SHOP_SCHEMA = { type: 'object', properties: { pullonkaula: { type: 'string' }, perustelu: { type: 'string' }, osta: { type: 'array', maxItems: 5, items: { type: 'string', enum: UPG.map(u => u.k) } } }, required: ['pullonkaula', 'perustelu', 'osta'] };
@@ -1735,7 +1750,7 @@ function aiShopHint(bot) {
   let money = G.money; const out = [];
   for (const [k, v] of Object.entries(bot).sort((a, b) => b[1] - a[1])) {
     if (v < 8 || !BOT_UPG[k]) continue;
-    const u = UPG.find(u => u.k === BOT_UPG[k]);
+    const u = [].concat(BOT_UPG[k]).map(x => UPG.find(u => u.k === x)).find(u => upgLevel(u) < u.max && money - u.cost >= AI_RESERVE) || UPG.find(u => u.k === [].concat(BOT_UPG[k])[0]);
     if (upgLevel(u) < u.max && money - u.cost >= AI_RESERVE) { out.push(`${u.k}: ${k} oli pullonkaulana ${Math.round(v)} s`); money -= u.cost; }
   }
   return out.length ? out : ['ei suositeltavia hankintoja'];
