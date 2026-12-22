@@ -557,7 +557,7 @@ function incoming(k) {   // tulossa, laiturilla tai kärryssä
 }
 function orderBlock(i) {
   if (S.deliv.some(d => d.k === i.k)) return 'tulossa';
-  if (G.stock[i.k] + (incoming(i.k) + 1) * packSize(i) > G.cap[i.k]) return 'täynnä';
+  if (G.stock[i.k] + (incoming(i.k) + 1) * packSize(i) > G.cap[i.k]) return incoming(i.k) ? 'tulossa' : 'täynnä';
   if (G.money < i.cost + (pika ? PIKA_COST : 0)) return 'ei rahaa';
   return '';
 }
@@ -1399,7 +1399,7 @@ $('againBtn').onclick = () => { initAudio(); newGame(); };
 $('menuBtn').onclick = showMenu;
 
 /* ---------- AI-ohjaaja (Ollama) ---------- */
-const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '22.12. klo 12.10';
+const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '22.12. klo 12.20';
 const AI = Object.assign({ on: false, url: 'http://localhost:11434', model: 'gemma3', every: 5, wait: true, hints: true }, store.get(K_AI, {}));
 const aiRun = { busy: false, next: 0, log: [], err: '', help: '', ctrl: null, calls: 0, ok: 0, ms: 0, prev: null };
 const PAGE_ORIGIN = /^https?:/.test(location.origin) ? location.origin : 'https://mikkotrasanen-hue.github.io';
