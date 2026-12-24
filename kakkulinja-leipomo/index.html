@@ -284,7 +284,7 @@
     <input id="nick" maxlength="16" autocomplete="nickname" placeholder="esim. Leipuri">
     <div class="err" id="nickErr"></div>
     <details class="aiset" id="aiSet">
-      <summary>🤖 AI-ohjaaja (Ollama + Gemma 3)</summary>
+      <summary>🤖 AI-ohjaaja (Ollama: Gemma 3, Qwen3 …)</summary>
       <p class="note">Kielimalli ohjaa linjaa puolestasi: peli lähettää sille linjan tilan muutaman sekunnin välein, malli valitsee toimenpiteet ja perustelee ne. Illalla tekoäly analysoi päivän pullonkaulat ja ostaa laitteet.</p>
       <label class="chk"><input type="checkbox" id="aiOn"> AI-ohjaaja päällä</label>
       <div class="row">
@@ -1408,7 +1408,7 @@ $('againBtn').onclick = () => { initAudio(); newGame(); };
 $('menuBtn').onclick = showMenu;
 
 /* ---------- AI-ohjaaja (Ollama) ---------- */
-const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '23.12. klo 00.30';
+const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '24.12. klo 07.30';
 const AI = Object.assign({ on: false, url: 'http://localhost:11434', model: 'gemma3', every: 5, wait: true, hints: true }, store.get(K_AI, {}));
 const aiRun = { busy: false, next: 0, log: [], err: '', help: '', ctrl: null, calls: 0, ok: 0, ms: 0, prev: null };
 const PAGE_ORIGIN = /^https?:/.test(location.origin) ? location.origin : 'https://mikkotrasanen-hue.github.io';
@@ -1484,8 +1484,8 @@ async function aiLoadModels(autoPick) {
     const names = (r.j && r.j.models || []).map(m => m.name);
     $('aiModels').innerHTML = names.map(n => `<option value="${esc(n)}">`).join('');
     if (autoPick && names.length && !aiHas(names, AI.model)) {
-      const g = names.filter(n => /^gemma3/.test(n)).sort((a, b) => (parseFloat(b.split(':')[1]) || 0) - (parseFloat(a.split(':')[1]) || 0));
-      AI.model = g[0] || names[0]; saveAI(); $('aiModelIn').value = AI.model; return true;
+      const fam = String(AI.model).split(':')[0], g = names.filter(n => n.startsWith(fam + ':') || n === fam).concat(names.filter(n => /^gemma3/.test(n))).sort((a, b) => (parseFloat(b.split(':')[1]) || 0) - (parseFloat(a.split(':')[1]) || 0));
+      AI.model = g.sort((a, b) => (b.startsWith(fam) - a.startsWith(fam)) || ((parseFloat(b.split(':')[1]) || 0) - (parseFloat(a.split(':')[1]) || 0)))[0] || names[0]; saveAI(); $('aiModelIn').value = AI.model; return true;
     }
   } catch {}
   return false;
@@ -1674,7 +1674,7 @@ function aiDo0(a) {
 function aiHelpHtml(kind, detail) {
   const o = esc(PAGE_ORIGIN), u = esc(AI.url), m = esc(AI.model);
   if (kind === 'model') return `<b>Mallia ”${m}” ei löydy Ollamasta.</b> Lataa se Macin päätteessä: <code>ollama pull ${m}</code>`;
-  if (kind === 'slow') return `<b>Malli ei vastannut ${detail} sekunnissa.</b> Ensimmäinen kutsu lataa mallin muistiin ja voi kestää. Jos tämä toistuu, kokeile pienempää mallia, esim. <code>gemma3:1b</code> tai <code>gemma3:4b</code>.`;
+  if (kind === 'slow') return `<b>Malli ei vastannut ${detail} sekunnissa.</b> Ensimmäinen kutsu lataa mallin muistiin ja voi kestää. Jos tämä toistuu, kokeile pienempää mallia, esim. <code>gemma3:1b</code> tai <code>qwen3:4b</code> tai <code>gemma3:4b</code>.`;
   return `<b>Ollamaan ei saada yhteyttä (${u}).</b><br>1) Tarkista, että Ollama on käynnissä.<br>2) Salli yhteys tältä sivulta. Ollama-sovellusta käytettäessä aja päätteessä <code>launchctl setenv OLLAMA_ORIGINS "${o}"</code> ja käynnistä Ollama uudelleen (lopeta valikkopalkista ja avaa uudelleen). Vaihtoehtoisesti sulje sovellus ja aja <code>OLLAMA_ORIGINS="${o}" ollama serve</code>.<br>3) Käytä Chromea tai Firefoxia ja salli Chromen kysymä pääsy paikalliseen verkkoon. Safari estää https-sivulta yhteyden localhostiin.${detail ? `<br><span style="opacity:.7">Virhe: ${esc(detail)}</span>` : ''}`;
 }
 function aiFail(kind, detail) {
@@ -1682,7 +1682,15 @@ function aiFail(kind, detail) {
   aiRun.help = kind === 'bad' ? '' : aiHelpHtml(kind, detail);
   if (kind === 'bad') aiLogAdd({ t: S ? fmtClock(S.t, S.len) : '', acts: [], why: 'Mallin vastaus ei kelvannut: ' + String(detail).slice(0, 160), bad: true });
 }
+const AI_THINKERS = /qwen3|qwq|deepseek-r1|magistral|reasoning|cogito/i;   // mallit, jotka miettivät oletuksena: miettiminen pois, jotta vastaus tulee nopeasti
 async function aiFetch(path, body, ms) {
+  if (body && body.model && AI_THINKERS.test(body.model) && body.think === undefined) {
+    const r = await aiFetch0(path, { ...body, think: false }, ms);
+    if (!(r.status === 400 && /think/i.test(r.txt))) return r;   // vanha Ollama tai malli ilman think-tukea: yritä ilman
+  }
+  return aiFetch0(path, body, ms);
+}
+async function aiFetch0(path, body, ms) {
   const ctrl = new AbortController(); aiRun.ctrl = ctrl;
   const to = setTimeout(() => ctrl.abort('timeout'), ms);
   try {
@@ -1702,7 +1710,7 @@ async function aiAsk() {
     if (S !== mySeq) return;
     if (r.status === 404 || (r.j && /not found/i.test(r.j.error || ''))) { if (await aiLoadModels(true)) { aiRun.err = ''; aiRun.help = ''; aiLogAdd({ t: clock, acts: [], why: `Mallia ei löytynyt, vaihdettiin malliin ${AI.model}`, bad: true }); } else aiFail('model'); return; }
     if (r.status !== 200 || !r.j) { aiFail('conn', `HTTP ${r.status} ${r.txt.slice(0, 120)}`); return; }
-    const raw = r.j.message && r.j.message.content || '';
+    const raw = (r.j.message && r.j.message.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
     let d; try { d = JSON.parse(raw.replace(/^```(json)?|```$/g, '')); } catch { aiFail('bad', raw); return; }
     aiRun.err = ''; aiRun.help = ''; aiRun.ok++;
     const ms = Math.round(performance.now() - t0); aiRun.ms = ms;
@@ -1768,7 +1776,7 @@ $('aiTest').onclick = async () => {
     out.innerHTML = '⏳ Yhteys toimii. Ladataan mallia muistiin ja kysytään testikysymys…';
     const t0 = performance.now();
     const c = await aiFetch('/api/chat', { model: AI.model, stream: false, format: aiSchema(['tilaa munat', 'aloita_kakku suklaa', 'odota']), keep_alive: '30m', messages: [{ role: 'system', content: aiSys() }, { role: 'user', content: 'Testi: varasto on tyhjä munista. Mitä teet?' }] }, 120000);
-    let d = null; try { d = JSON.parse(c.j.message.content); } catch {}
+    let d = null; try { d = JSON.parse(c.j.message.content.replace(/<think>[\s\S]*?<\/think>/g, '').trim()); } catch {}
     out.innerHTML = d ? `✅ ${picked}Toimii! ${esc(AI.model)} vastasi ${((performance.now() - t0) / 1000).toFixed(1)} s:ssa: <i>${esc(d.perustelu || '')}</i>` : `⚠️ Yhteys toimii, mutta vastaus oli outo: ${esc((c.txt || '').slice(0, 200))}`;
   } catch (e) {
     out.innerHTML = `<div class="warnbox" style="display:block">${aiHelpHtml(aiRun.ctrl && aiRun.ctrl.signal.reason === 'timeout' ? 'slow' : 'conn', e && e.message)}</div>`;
@@ -1831,7 +1839,7 @@ async function aiShop(st, botl) {
   try {
     const r = await aiFetch('/api/chat', { model: AI.model, stream: false, format: AI_SHOP_SCHEMA, keep_alive: '30m', options: { temperature: 0.2 },
       messages: [{ role: 'system', content: AI_SHOP_SYS }, { role: 'user', content: JSON.stringify(state) }] }, 120000);
-    const d = JSON.parse(r.j.message.content);
+    const d = JSON.parse(r.j.message.content.replace(/<think>[\s\S]*?<\/think>/g, '').trim());
     const done = [];
     for (const k of (d.osta || []).slice(0, 5)) {
       const u = UPG.find(u => u.k === k); if (!u) continue;
