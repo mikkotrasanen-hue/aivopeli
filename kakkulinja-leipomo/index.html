@@ -153,6 +153,16 @@
   /* Näytöt */
   .screen { position:fixed; inset:0; display:none; align-items:center; justify-content:center; padding:20px; z-index:30; overflow:auto; background:#2b2420dd; }
   .screen.on { display:flex; }
+  .rcp { width:100%; border-collapse:collapse; font-size:14.5px; margin-top:8px; }
+  .rcp th { text-align:left; font-size:13px; color:#6a5240; padding:4px 6px; border-bottom:2px solid #c9b49c; }
+  .rcp td { padding:6px; border-bottom:1px solid #e0d2c0; vertical-align:top; }
+  .rcp td.no { width:28px; }
+  .rcp td.t { color:#6a5240; font-size:12.5px; white-space:nowrap; text-align:right; }
+  .rcp tr.diff td { background:#fff3e2; }
+  .rcp tr.tot td { font-weight:800; border-top:2px solid #c9b49c; border-bottom:0; }
+  .rcp .rq { display:inline-block; background:#fff; border:1.5px solid #c9b49c; border-radius:8px; padding:1px 7px; margin:1px 3px 1px 0; font-weight:700; white-space:nowrap; }
+  .rcp .rq.low { border-color:var(--bad); background:#fde9e4; }
+  .rcpNote { font-size:13px; color:#6a5240; margin-top:8px; line-height:1.45; }
   .card { background:#f6efe5; color:var(--ink); border-radius:18px; padding:22px 26px; width:100%; max-width:620px; box-shadow:0 10px 40px #0008; margin:auto; }
   .card.wide { max-width:860px; }
   h1 { margin:0 0 6px; font-size:38px; text-align:center; }
@@ -225,9 +235,10 @@
     <span>💶 <b id="hMoney">60 €</b></span>
     <span id="hRep">★★★★★</span>
     <span class="sp"></span>
-    <span id="hStats" title="Pikanäppäimet: 1 🍫 · 2 🍓 · K kerma · P pura · V vie · välilyönti tauko"></span>
+    <span id="hStats" title="Pikanäppäimet: 1 🍫 · 2 🍓 · K kerma · P pura · R reseptit · välilyönti tauko"></span>
     <span>🏭 Kakkulinja</span>
     <button id="hAi" aria-label="AI-ohjaaja" title="AI-ohjaaja päälle/pois">🤖</button>
+    <button id="hRecipe" aria-label="Reseptit" title="Reseptit: mitä kakkuihin menee (R)">📖</button>
     <button id="hPause" aria-label="Tauko">⏸</button>
     <button id="hSound" aria-label="Äänet">🔊</button>
   </div>
@@ -298,6 +309,7 @@
       <div id="aiTestOut"></div>
     </details>
     <button class="big" id="startBtn">Avaa leipomo</button>
+    <button class="ghost" id="recipeBtn">📖 Reseptit: mitä kakkuihin menee</button>
     <button class="ghost" id="soundBtn">Äänet: päällä</button>
     <h2 style="margin-top:16px" id="topH">Top 10</h2>
     <div id="menuTop"></div>
@@ -318,6 +330,15 @@
     <div class="cols"><div class="rows" id="deRows"></div><div id="upgList"></div></div>
     <div id="aiShop"></div>
     <button class="big" id="deNext">Seuraava päivä</button>
+  </div>
+</div>
+
+<div class="screen" id="recipe">
+  <div class="card wide">
+    <h2>📖 Reseptit</h2>
+    <p class="note">Molemmat kakut tehdään samasta pohjasta. Ero on vain päällystyksessä.</p>
+    <div id="recipeBody"></div>
+    <button class="big" id="recipeClose">Takaisin</button>
   </div>
 </div>
 
@@ -1018,6 +1039,42 @@ function endGame(win) {
 }
 
 /* ---------- Näkymät ---------- */
+
+/* ---------- Reseptit ---------- */
+let recipeFrom = null;
+function recipeHtml() {
+  const ing = (k, n) => { const i = INGK[k], low = G && S && G.stock[k] < n; return `<span class="rq${low ? ' low' : ''}" title="${i.name}${G ? `: varastossa ${G.stock[k]}` : ''}">${i.e} ${i.name} ×${n}</span>`; };
+  const bake = G && G.turbo ? 8 : T.bake;
+  const both = html => `<td colspan="2">${html}</td>`;
+  const rows = [
+    [1, '🥣 Astia', both(Object.entries(RECIPE).map(([k, n]) => ing(k, n)).join('')), `${T.fill} s`],
+    [2, '🌀 Vatkain', both('Taikina vatkataan'), `${T.mix} s`],
+    [3, '🫗 Vuoka', both('Taikina kaadetaan vuokaan. Odottaessaan uunia se lässähtää 40 s:ssa, ellei sitä siirretä ❄️ kylmäkaappiin.'), `${T.pour} s`],
+    [4, '🔥 Uuni', both('Paistetaan. Yksi kakku per uuni.'), `${bake} s`],
+    [5, '🌬️ Jäähdytys', both('Pohja jäähtyy telineellä. Vuoka vapautuu.'), `${T.cool} s`],
+    [6, '🎂 Päällystys', `<td><span class="rq">🍦 Kermavaahto ×1</span>${ing('suklaa', 1)}</td><td><span class="rq">🍦 Kermavaahto ×1</span>${ing('marjat', 1)}</td>`, `${T.coat} s`, 'diff'],
+    ['', '🍦 Kermavaahto', both(`${ing('kerma', 1)} vatkataan vatkaimessa (K) yhdeksi kermavaahtoannokseksi. Vaahto härskiintyy 45 s:ssa pöydällä.`), `${T.whip} s`],
+    [7, '📦 Pakkaus', both(ing('laatikot', 1)), `${T.pack} s`],
+  ];
+  const tot = t => { const n = { ...RECIPE, kerma: 1, [TYPES[t].top]: 1, laatikot: 1 }; return Object.entries(n).map(([k, v]) => ing(k, v)).join(''); };
+  const enough = t => { if (!G) return ''; const n = { ...RECIPE, kerma: 1, [TYPES[t].top]: 1, laatikot: 1 };
+    let m = Infinity, lim = ''; for (const [k, v] of Object.entries(n)) { const c = Math.floor(G.stock[k] / v); if (c < m) { m = c; lim = k; } }
+    return `<br><span style="font-weight:600;font-size:12.5px;color:${m < 2 ? 'var(--bad)' : '#6a5240'}">Varasto riittää ${m} kakkuun${m < 3 ? ` (vähiten: ${INGK[lim].e} ${INGK[lim].name.toLowerCase()})` : ''}</span>`; };
+  return `<table class="rcp"><tr><th></th><th>Vaihe</th><th>🍫 Suklaakakku (1)</th><th>🍓 Marjakakku (2)</th><th style="text-align:right">Aika</th></tr>` +
+    rows.map(r => `<tr class="${r[4] || ''}"><td class="no">${r[0] ? `<span class="stno">${r[0]}</span>` : ''}</td><td><b>${r[1]}</b></td>${r[2]}<td class="t">${r[3]}</td></tr>`).join('') +
+    `<tr class="tot"><td></td><td>Yhteensä / kakku</td><td>${tot('s')}${enough('s')}</td><td>${tot('m')}${enough('m')}</td><td class="t">${PRICE} €</td></tr></table>` +
+    `<p class="rcpNote">Myyntihinta ${PRICE} € (nopeasta palvelusta +${TIP} € tippi), ennakkotilauksessa ${PRE_PRICE} €/kakku. Punaisella merkityt raaka-aineet ovat vähissä juuri nyt. 🥚🥛🍓 ovat kylmätuotteita: pura ne laiturilta nopeasti. Pikanäppäimet: 1 suklaakakku, 2 marjakakku, K vatkaa kermaa, R reseptit.</p>`;
+}
+function openRecipe() {
+  recipeFrom = S && !S.paused ? 'game' : document.querySelector('.screen.on')?.id || null;
+  if (recipeFrom === 'game') S.paused = true;
+  $('recipeBody').innerHTML = recipeHtml(); showScreen('recipe');
+}
+function closeRecipe() {
+  if (recipeFrom === 'game' && S) { S.paused = false; hideScreens(); } else if (recipeFrom) showScreen(recipeFrom); else hideScreens();
+  recipeFrom = null;
+}
+$('hRecipe').onclick = openRecipe; $('recipeBtn').onclick = openRecipe; $('recipeClose').onclick = closeRecipe;
 function showScreen(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('on', s.id === id); }
 function hideScreens() { for (const s of document.querySelectorAll('.screen')) s.classList.remove('on'); }
 function showMenu() {
@@ -1380,8 +1437,11 @@ $('bUnload').onclick = () => addTask('unload');
 $('bCold').onclick = () => coldStore();
 $('bPika').onclick = () => { pika = !pika; sfx.click(); };
 addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT' || !S) return;
+  if (e.target.tagName === 'INPUT') return;
   const k = e.key.toLowerCase();
+  if ($('recipe').classList.contains('on')) { if (k === 'r' || k === 'escape') closeRecipe(); return; }
+  if (k === 'r' && (S || $('menu').classList.contains('on'))) { if (!S || !S.paused) openRecipe(); return; }
+  if (!S) return;
   if (k === ' ') { e.preventDefault(); pause(!S.paused); return; }
   if (S.paused) return;
   if (k === '1') startCake('s'); else if (k === '2') startCake('m'); else if (k === 'k') startWhip();
@@ -1408,7 +1468,7 @@ $('againBtn').onclick = () => { initAudio(); newGame(); };
 $('menuBtn').onclick = showMenu;
 
 /* ---------- AI-ohjaaja (Ollama) ---------- */
-const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '24.12. klo 07.30';
+const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '24.12. klo 18.21';
 const AI = Object.assign({ on: false, url: 'http://localhost:11434', model: 'gemma3', every: 5, wait: true, hints: true }, store.get(K_AI, {}));
 const aiRun = { busy: false, next: 0, log: [], err: '', help: '', ctrl: null, calls: 0, ok: 0, ms: 0, prev: null };
 const PAGE_ORIGIN = /^https?:/.test(location.origin) ? location.origin : 'https://mikkotrasanen-hue.github.io';
