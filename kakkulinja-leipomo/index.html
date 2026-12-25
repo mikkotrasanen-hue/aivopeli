@@ -332,6 +332,7 @@
     <h2 id="deTitle">Päivä ohi</h2>
     <div class="cols"><div class="rows" id="deRows"></div><div id="upgList"></div></div>
     <div id="aiShop"></div>
+    <button class="ghost" id="deReport" style="margin-bottom:8px">📄 Lataa päivän raportti (PDF)</button>
     <button class="big" id="deNext">Seuraava päivä</button>
     <button class="ghost" id="deStop" style="display:none;margin-top:8px">⏸ Pysäytä automaattinen jatko</button>
   </div>
@@ -543,7 +544,7 @@ function startDay() {
         cart: { x: NODE.park.x, y: NODE.park.y, steps: [], load: [], ships: [], task: null, wait: 0 },
         stat: { cust: 0, served: 0, lost: 0, sold: 0, missed: 0, income: 0, spend: 0, spoiled: 0, spoiledB: 0, spoiledP: 0, tips: 0, preOk: 0, preAll: 0, sale: 0, waste: 0, wasteCakes: 0, fixes: 0 } };
   if (coldN()) { G.shelf.s += G.coldCakes.s; G.shelf.m += G.coldCakes.m; setTimeout(() => banner(`❄️ Eilisiä kakkuja kylmävarastosta hyllyyn: ${G.coldCakes.s + G.coldCakes.m}`), 1500); G.coldCakes = { s: 0, m: 0 }; }
-  aiReset();
+  aiReset(); aiRun.day = { dec: 0, cmds: 0, fail: 0, ms: 0, inTok: 0 };
   $('app').classList.add('on'); buildPlan(); hideScreens(); fit(); render(true);
   banner(`Päivä ${G.day} alkaa! Ovet auki 8:00`);
 }
@@ -968,6 +969,8 @@ function endDay() {
   for (const p of [...S.dock, ...S.cart.load]) { G.stock[p.k] = Math.min(G.cap[p.k], G.stock[p.k] + p.n); night++; }
   for (const d of S.deliv) { const i = INGK[d.k]; G.stock[d.k] = Math.min(G.cap[d.k], G.stock[d.k] + packSize(i)); night++; }
   const botl = S.botl || {};
+  REPORT = { day: G.day, level: LEVELS[G.level].name, when: new Date(), st: { ...st }, botl: { ...botl }, night, money: G.money, rep: G.rep,
+    ai: G.ai && AI.on ? { ...(aiRun.day || {}), list: [...((aiRun.day || {}).list || [])], model: AI.model, mode: AI.prompt === 'full' || !AI.hints ? 'täysi' : 'lyhyt' } : null, shop: null };
   S = null; aiReset(); $('banner').style.display = 'none'; bannerT = 0;
   sfx.tune(true);
   $('app').classList.remove('on');
@@ -984,6 +987,7 @@ function endDay() {
   else { renderUpg(); $('deNext').textContent = 'Seuraava päivä'; }
   $('aiShop').style.display = 'none';
   if (G.ai && AI.on && G.day < DAYS) aiShop(st, botl);
+  else if (G.ai && AI.on) reportDownload();
   showScreen('dayEnd');
 }
 function upgLevel(u) {
@@ -1009,6 +1013,7 @@ function buy(u) {
   sfx.cash(); renderUpg();
   const rows = $('deRows').children; rows[rows.length - 2].querySelector('b').textContent = G.money + ' €';
 }
+$('deReport').onclick = () => reportDownload();
 $('deNext').onclick = () => { clearInterval(aiAutoT); $('deStop').style.display = 'none'; if (G.day >= DAYS) endGame(true); else { G.day++; showDayStart(); } };
 $('dsGo').onclick = () => { clearInterval(aiAutoT); $('dsStop').style.display = 'none'; initAudio(); startDay(); };
 
@@ -1473,7 +1478,7 @@ $('againBtn').onclick = () => { initAudio(); newGame(); };
 $('menuBtn').onclick = showMenu;
 
 /* ---------- AI-ohjaaja (Ollama) ---------- */
-const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '25.12. klo 06.45';
+const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '25.12. klo 07.45';
 const AI = Object.assign({ on: false, url: 'http://localhost:11434', model: 'gemma3', every: 5, wait: true, hints: true, prompt: 'short', auto: true }, store.get(K_AI, {}));
 const aiRun = { busy: false, next: 0, log: [], err: '', help: '', ctrl: null, calls: 0, ok: 0, ms: 0, prev: null };
 const PAGE_ORIGIN = /^https?:/.test(location.origin) ? location.origin : 'https://mikkotrasanen-hue.github.io';
@@ -1840,6 +1845,8 @@ async function aiAsk() {
     aiRun.tok = { inp: r.j.prompt_eval_count || 0, out: r.j.eval_count || 0, inS: (r.j.prompt_eval_duration || 0) / 1e9, outS: (r.j.eval_duration || 0) / 1e9, loadS: (r.j.load_duration || 0) / 1e9 };
     const seen = new Set(), res = (Array.isArray(d.toimenpiteet) ? d.toimenpiteet : []).map(a => typeof a === 'string' ? { toiminto: a.split(' ')[0], kohde: a.split(' ').slice(1).join(' ') } : a).filter(a => { if (!a || norm(a.toiminto) !== 'tilaa') return true; const key = norm(a.kohde); if (seen.has(key)) return false; seen.add(key); return true; }).slice(0, 6).map(aiDo);
     aiRun.prev = { kello: clock, toimenpiteet: res.map(x => (x.plain || x.txt) + (x.ok ? ': onnistui' : ': EI onnistunut' + (x.why ? ' (' + x.why.replace(/\p{Extended_Pictographic}/gu, '').trim() + ')' : ''))), huom: 'Älä toista epäonnistunutta käskyä samanlaisena, vaan korjaa syy.' };
+    { const D = aiRun.day || (aiRun.day = { dec: 0, cmds: 0, fail: 0, ms: 0, inTok: 0 }); D.dec++; D.cmds += res.length; D.fail += res.filter(x => !x.ok).length; D.ms += ms; D.inTok += aiRun.tok.inp;
+      (D.list || (D.list = [])).push({ model: AI.model, ms, inS: aiRun.tok.inS, outS: aiRun.tok.outS, loadS: aiRun.tok.loadS, inTok: aiRun.tok.inp, outTok: aiRun.tok.out, mode: aiRun.size ? aiRun.size.mode : '' }); }
     aiLogAdd({ t: clock, acts: res, why: String(d.perustelu || '').slice(0, 300), ms });
   } catch (e) {
     if (S !== mySeq) return;
@@ -1938,8 +1945,10 @@ Saat päivän tuloksen, pullonkaulat (montako sekuntia kukin pullonkaula oli pä
 
 Raaka-aineet: voit myös tilata raaka-ainelavoja yöksi (tilaa). Ne tulevat varastoon yön aikana, joten aamulla varasto on valmiina. Tilaa jokainen aine, jota on alle puolet maksimista ja jonka lava mahtuu varastoon (kentässä varasto: mahtuu_lavoja). Kermaa, munia ja marjoja kuluu eniten.
 
-Säännöt: korjaa ensin suurin pullonkaula. Jätä kassaan vähintään ${AI_RESERVE} € raaka-aineisiin. Älä osta asioita, joista ei ollut haittaa. Vastaa vain JSON: {"pullonkaula": "lyhyt nimi", "perustelu": "2–3 lausetta suomeksi", "osta": ["avain", ...], "tilaa": ["raaka-aine", ...]}. Avaimet: ${UPG.map(u => u.k).join(', ')}. Tyhjä lista tarkoittaa, ettei osteta mitään.`;
-const AI_SHOP_SCHEMA = { type: 'object', properties: { pullonkaula: { type: 'string' }, perustelu: { type: 'string' }, osta: { type: 'array', maxItems: 5, items: { type: 'string', enum: UPG.map(u => u.k) } }, tilaa: { type: 'array', maxItems: 10, items: { type: 'string', enum: ING.map(i => i.k) } } }, required: ['pullonkaula', 'perustelu', 'osta', 'tilaa'] };
+Raportti: kirjoita myös päivän raportin tiivistelmä (tiivistelma: 3–4 lausetta päivän tuotannosta) ja 3–5 havaintoa (havainnot: mikä toimi, mikä ei ja mitä parannetaan). Käytä vain annettuja lukuja, älä keksi uusia.
+
+Säännöt: korjaa ensin suurin pullonkaula. Jätä kassaan vähintään ${AI_RESERVE} € raaka-aineisiin. Älä osta asioita, joista ei ollut haittaa. Vastaa vain JSON: {"pullonkaula": "lyhyt nimi", "perustelu": "2–3 lausetta suomeksi", "osta": ["avain", ...], "tilaa": ["raaka-aine", ...], "tiivistelma": "3–4 lausetta", "havainnot": ["...", ...]}. Avaimet: ${UPG.map(u => u.k).join(', ')}. Tyhjä lista tarkoittaa, ettei osteta mitään.`;
+const AI_SHOP_SCHEMA = { type: 'object', properties: { pullonkaula: { type: 'string' }, perustelu: { type: 'string' }, osta: { type: 'array', maxItems: 5, items: { type: 'string', enum: UPG.map(u => u.k) } }, tilaa: { type: 'array', maxItems: 10, items: { type: 'string', enum: ING.map(i => i.k) } }, tiivistelma: { type: 'string' }, havainnot: { type: 'array', maxItems: 5, items: { type: 'string' } } }, required: ['pullonkaula', 'perustelu', 'osta', 'tilaa', 'tiivistelma', 'havainnot'] };
 function aiShopHint(bot) {
   let money = G.money; const out = [];
   for (const [k, v] of Object.entries(bot).sort((a, b) => b[1] - a[1])) {
@@ -1955,7 +1964,8 @@ async function aiShop(st, botl) {
   const bot = Object.fromEntries(Object.entries(botl || {}).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, Math.round(v)]));
   const state = {
     päättynyt_päivä: `${G.day}/${DAYS}`, kassa_eur: G.money, leipomon_maine_tähdet: G.rep,
-    tulos: { myydyt: st.sold, tyhjin_käsin_lähteneet: st.missed, ennakkotilaukset_ajallaan: `${st.preOk}/${st.preAll}`, hukka_eur: st.waste, pikakorjauksia: st.fixes },
+    tulos: { asiakkaita: st.cust, palveltu: st.served, lähti_ilman_kakkua: st.lost, myydyt_kakut: st.sold, kampanjassa: st.sale, ennakkotilaukset_ajallaan: `${st.preOk}/${st.preAll}`, myynti_eur: st.income, ostot_eur: st.spend, hukka_eur: st.waste, hyllyyn_jääneet_kakut: st.wasteCakes, härskiintynyt_vaahto: st.spoiled, lässähtänyt_taikina: st.spoiledB, pilaantuneet_lavat: st.spoiledP, pikakorjauksia: st.fixes },
+    ...(REPORT && REPORT.ai ? { tekoäly: { päätöksiä: REPORT.ai.dec || 0, käskyjä: REPORT.ai.cmds || 0, hylättyjä: REPORT.ai.fail || 0, keskim_vastaus_s: REPORT.ai.dec ? +(REPORT.ai.ms / REPORT.ai.dec / 1000).toFixed(1) : 0 } } : {}),
     pullonkaulat_sekunteina: bot,
     hankinnat: UPG.map(u => ({ avain: u.k, nimi: u.name, kuvaus: u.desc, hinta_eur: u.cost, omistettu: `${upgLevel(u)}/${u.max}`, voi_ostaa: upgLevel(u) < u.max && G.money - u.cost >= AI_RESERVE })),
     varasto: Object.fromEntries(ING.map(i => [i.k, { määrä: `${G.stock[i.k]}/${G.cap[i.k]}`, lava: packSize(i), hinta_eur: i.cost, mahtuu_lavoja: Math.floor((G.cap[i.k] - G.stock[i.k]) / packSize(i)) }])),
@@ -1980,6 +1990,7 @@ async function aiShop(st, botl) {
       if (G.money < i.cost) { ord.push(`<s>${i.e}</s> (ei rahaa)`); continue; }
       G.money -= i.cost; G.total.spend += i.cost; G.stock[k] += packSize(i); ord.push(`${i.e} ${i.name} +${packSize(i)}`);
     }
+    if (REPORT) REPORT.shop = { pullonkaula: String(d.pullonkaula || ''), perustelu: String(d.perustelu || ''), osta: done.map(x => x.replace(/<[^>]+>/g, '')), tilaa: ord.map(x => x.replace(/<[^>]+>/g, '')), tiivistelma: String(d.tiivistelma || ''), havainnot: (d.havainnot || []).map(String) };
     html = `<b>🤖 Pullonkaula: ${esc(d.pullonkaula || '?')}</b><br>${esc(d.perustelu || '')}<br><b>Hankinnat:</b> ${done.length ? done.join(', ') : 'ei hankintoja'}<br><b>Raaka-aineet yöksi:</b> ${ord.length ? ord.join(', ') : 'ei tilauksia'}`;
   } catch (e) {
     html = `⚠️ Tekoäly ei saanut hankintoja tehtyä (${esc(e && e.message || 'virhe')}). Tee hankinnat itse.`;
@@ -1987,7 +1998,92 @@ async function aiShop(st, botl) {
   const top = Object.entries(bot).slice(0, 4).map(([k, v]) => `${k} ${v} s`).join(' · ');
   box.innerHTML = html + `<div class="s">Mitatut pullonkaulat: ${esc(top || 'ei pullonkauloja')}</div>`;
   btn.disabled = false; renderUpg();
+  if (REPORT) { REPORT.stock = { ...G.stock }; REPORT.cap = { ...G.cap }; REPORT.moneyAfter = G.money; reportDownload(); }
   if (AI.auto !== false) aiAutoGo('deNext', 'deStop', 'Seuraava päivä', 6);
+}
+let REPORT = null;
+/* ---------- PDF-raportti: oma pieni PDF-kirjoitin (Helvetica, WinAnsi), ei ulkoisia kirjastoja ---------- */
+function pdfBuild(blocks) {
+  const W = 595, H = 842, M = 50, pages = []; let ops = [], y = H - M;
+  const enc = t => { let o = ''; for (const ch of String(t)) { const c = ch.codePointAt(0); const m = { 8364: 128, 8211: 150, 8212: 151, 8226: 149, 8230: 133, 8217: 146, 8216: 145, 8220: 147, 8221: 148, 8722: 45, 215: 215, 8594: 62 }[c];
+    if (m) o += String.fromCharCode(m); else if (c >= 32 && c < 256) o += ch; else if (c === 9) o += ' '; }
+    return o.replace(/ {2,}/g, ' ').replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)'); };
+  const wid = (t, sz) => String(t).length * sz * 0.5;
+  const newPage = () => { pages.push(ops); ops = []; y = H - M; };
+  const need = h => { if (y - h < M) newPage(); };
+  const text = (t, x, sz, bold, col) => ops.push(`BT /${bold ? 'F2' : 'F1'} ${sz} Tf ${col || '0 0 0'} rg ${x.toFixed(1)} ${y.toFixed(1)} Td (${enc(t)}) Tj ET`);
+  const wrap = (t, sz, w) => { const out = []; let line = ''; for (const word of String(t).split(/\s+/)) { if (line && wid(line + ' ' + word, sz) > w) { out.push(line); line = word; } else line = line ? line + ' ' + word : word; } if (line) out.push(line); return out; };
+  for (const b of blocks) {
+    if (b.h1) { need(30); text(b.h1, M, 18, true, '0.45 0.22 0.08'); y -= 24; }
+    else if (b.h2) { need(34); y -= 8; text(b.h2, M, 13, true, '0.45 0.22 0.08'); y -= 4; ops.push(`0.8 0.6 0.4 RG 0.6 w ${M} ${(y).toFixed(1)} m ${W - M} ${(y).toFixed(1)} l S`); y -= 14; }
+    else if (b.p !== undefined) { for (const l of wrap(b.p, b.size || 10, W - 2 * M - (b.indent || 0))) { need(14); text(l, M + (b.indent || 0), b.size || 10, b.bold, b.col); y -= (b.size || 10) * 1.4; } y -= 4; }
+    else if (b.li) { const ls = wrap(b.li, 10, W - 2 * M - 14); ls.forEach((l, i) => { need(14); if (!i) text('•', M + 2, 10); text(l, M + 14, 10); y -= 14; }); y -= 2; }
+    else if (b.rows) { for (const r of b.rows) { need(14); text(r[0], M, 10, false, '0.25 0.25 0.25'); text(String(r[1]), M + (b.col || 260), 10, true); if (r[2]) text(String(r[2]), M + (b.col || 260) + 90, 9, false, '0.4 0.4 0.4'); y -= 14; } y -= 4; }
+  }
+  pages.push(ops);
+  // kokoa PDF
+  const objs = [], add = o => { objs.push(o); return objs.length; };
+  const f1 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  const f2 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  const pagesId = objs.length + 1; objs.push(null);
+  const kids = [];
+  pages.forEach((p, i) => { const body = p.join('\n') + `\nBT /F1 8 Tf 0.5 0.5 0.5 rg ${W - M - 40} 25 Td (${i + 1}/${pages.length}) Tj ET`;
+    const c = add(`<< /Length ${body.length} >>\nstream\n${body}\nendstream`);
+    kids.push(add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> >> /Contents ${c} 0 R >>`)); });
+  objs[pagesId - 1] = `<< /Type /Pages /Kids [${kids.map(k => k + ' 0 R').join(' ')}] /Count ${kids.length} >>`;
+  const cat = add(`<< /Type /Catalog /Pages ${pagesId} 0 R >>`);
+  let out = '%PDF-1.4\n%\xE2\xE3\xCF\xD3\n'; const xref = [];
+  objs.forEach((o, i) => { xref.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const xs = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + xref.map(x => String(x).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${objs.length + 1} /Root ${cat} 0 R >>\nstartxref\n${xs}\n%%EOF`;
+  const bytes = new Uint8Array(out.length); for (let i = 0; i < out.length; i++) bytes[i] = out.charCodeAt(i) & 255;
+  return new Blob([bytes], { type: 'application/pdf' });
+}
+function reportBlocks(R) {
+  const st = R.st, A = R.ai, sh = R.shop, d = R.when, pad = n => String(n).padStart(2, '0');
+  const lost = st.lost + (st.preAll - st.preOk), served = st.served + st.preOk;
+  const auto = `Päivänä ${R.day} leipomo myi ${st.sold} kakkua ja palveli ${served} tilausta. Ilman kakkua lähti ${st.lost} asiakasta, ja ennakkotilauksista ${st.preOk}/${st.preAll} lähti ajallaan. Myynti oli ${st.income} €, ostot ${st.spend} € ja hukka ${st.waste} €. Maine on ${R.rep}/5 tähteä.`;
+  const B = [{ h1: `Kakkulinja – tuotantoraportti, päivä ${R.day}/${DAYS}` },
+    { p: `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()} klo ${pad(d.getHours())}.${pad(d.getMinutes())} · taso ${R.level}${A ? ` · ohjaaja ${A.model} (ohje ${A.mode})` : ' · ohjaaja: pelaaja'}`, size: 9, col: '0.4 0.4 0.4' },
+    { h2: 'Tiivistelmä' }, { p: sh && sh.tiivistelma ? sh.tiivistelma : auto }];
+  if (sh && sh.tiivistelma) B.push({ p: auto, size: 9, col: '0.35 0.35 0.35' });
+  B.push({ h2: 'Myynti ja asiakkaat' }, { rows: [['Asiakkaita (myymälä)', st.cust], ['Palveltu myymälässä', st.served], ['Lähti ilman kakkua', st.lost], ['Myydyt kakut yhteensä', st.sold], ['– kampanjassa (−50 %)', st.sale], ['Ennakkotilaukset ajallaan', `${st.preOk}/${st.preAll}`], ['Tilauksia toimitettu / menetetty', `${served} / ${lost}`]] });
+  B.push({ h2: 'Talous' }, { rows: [['Myynti', st.income + ' €'], ['– josta tippejä', st.tips + ' €'], ['Ostot ja korjaukset päivän aikana', st.spend + ' €'], ['Kassa päivän lopussa', R.money + ' €'], ...(R.moneyAfter !== undefined ? [['Kassa illan hankintojen jälkeen', R.moneyAfter + ' €']] : []), ['Maine', `${R.rep}/5 tähteä`]] });
+  B.push({ h2: 'Hukka' }, { rows: [['Hukka yhteensä', st.waste + ' €'], ['Hyllyyn jääneet kakut', st.wasteCakes], ['Härskiintynyt kermavaahto', st.spoiled], ['Lässähtänyt taikina', st.spoiledB], ['Laiturilla pilaantuneet lavat', st.spoiledP], ['Pikakorjaukset', st.fixes], ['Illalla puretut lavat', R.night]] });
+  const bot = Object.entries(R.botl).sort((a, b) => b[1] - a[1]).filter(x => x[1] >= 1);
+  B.push({ h2: 'Pullonkaulat (sekuntia päivän aikana, päivä noin 180 s)' }, bot.length ? { rows: bot.map(([k, v]) => [k.replace(/_/g, ' '), Math.round(v) + ' s', Math.round(100 * v / 180) + ' % päivästä']) } : { p: 'Ei mitattuja pullonkauloja.' });
+  if (A) B.push({ h2: 'Tekoälyohjaaja' }, { rows: [['Kielimalli', [...new Set((A.list || []).map(x => x.model))].join(', ') || A.model], ['Ohje', A.mode], ['Päätöksiä', A.dec || 0], ['Käskyjä', A.cmds || 0], ['Hylättyjä käskyjä', `${A.fail || 0}${A.cmds ? ` (${Math.round(100 * (A.fail || 0) / A.cmds)} %)` : ''}`], ['Keskimääräinen vastausaika', A.dec ? (A.ms / A.dec / 1000).toFixed(1) + ' s' : '-'], ['Syöte keskimäärin', A.dec ? Math.round(A.inTok / A.dec) + ' tokenia' : '-']] });
+  if (A && A.list && A.list.length) {
+    const byM = {}; for (const x of A.list) (byM[x.model] = byM[x.model] || []).push(x);
+    const f = v => v.toFixed(1) + ' s', q = (arr, p) => { const a = [...arr].sort((x, y) => x - y); return a[Math.min(a.length - 1, Math.floor(p * (a.length - 1) + 0.5))]; };
+    B.push({ h2: 'Päätösten ajat malleittain' }, { p: 'Ajat ovat sekunteja päätöstä kohden: kokonaisaika pyynnöstä vastaukseen. Päätökset, joissa malli ladattiin muistiin (yli 0,5 s lataus), on eroteltu, koska lataus vääristää keskiarvoa.', size: 9, col: '0.35 0.35 0.35' });
+    for (const [m, arr] of Object.entries(byM)) {
+      const warm = arr.filter(x => !(x.loadS > 0.5)), cold = arr.filter(x => x.loadS > 0.5), ms = warm.map(x => x.ms / 1000), avg = a => a.reduce((s, v) => s + v, 0) / (a.length || 1);
+      const modes = [...new Set(arr.map(x => x.mode).filter(Boolean))].join(', ');
+      B.push({ p: `${m}${modes ? ` (ohje ${modes})` : ''}`, bold: true });
+      B.push({ rows: [['Päätöksiä', arr.length, cold.length ? `${cold.length} latauksella` : ''],
+        ...(ms.length ? [['Keskiarvo / mediaani', `${f(avg(ms))} / ${f(q(ms, 0.5))}`], ['Nopein / hitain', `${f(Math.min(...ms))} / ${f(Math.max(...ms))}`], ['90 % päätöksistä alle', f(q(ms, 0.9))],
+          ['Syötteen käsittely keskimäärin', f(avg(warm.map(x => x.inS || 0))), `${Math.round(avg(warm.map(x => x.inTok || 0)))} tokenia`], ['Vastauksen kirjoitus keskimäärin', f(avg(warm.map(x => x.outS || 0))), `${Math.round(avg(warm.map(x => x.outTok || 0)))} tokenia`],
+          ['Muu aika (verkko, peli)', f(Math.max(0, avg(ms) - avg(warm.map(x => (x.inS || 0) + (x.outS || 0)))))]] : []),
+        ...(cold.length ? [['Latauksellinen päätös keskimäärin', f(avg(cold.map(x => x.ms / 1000))), `josta lataus ${f(avg(cold.map(x => x.loadS)))}`]] : [])] });
+    }
+    const all = A.list.filter(x => !(x.loadS > 0.5)).map(x => x.ms / 1000);
+    if (all.length) { const share = Math.round(100 * all.reduce((s, v) => s + v, 0) / 180); B.push({ p: `Päätöksiin kului yhteensä ${all.reduce((s, v) => s + v, 0).toFixed(0)} s. Kun peli pysähtyy mallin ajaksi, se vastaa noin ${share} % päivän pituudesta (180 s).`, size: 9, col: '0.35 0.35 0.35' }); }
+  }
+  if (sh) { B.push({ h2: 'Illan päätökset' }, { p: `Pullonkaula: ${sh.pullonkaula}`, bold: true }, { p: sh.perustelu }, { p: 'Laitehankinnat: ' + (sh.osta.length ? sh.osta.join(', ') : 'ei hankintoja') }, { p: 'Raaka-aineet yöksi: ' + (sh.tilaa.length ? sh.tilaa.join(', ') : 'ei tilauksia') });
+    if (sh.havainnot.length) { B.push({ h2: 'Havainnot' }); for (const h of sh.havainnot) B.push({ li: h }); } }
+  if (R.stock) B.push({ h2: 'Varasto seuraavan päivän aamuna' }, { rows: ING.map(i => [i.name, `${R.stock[i.k]}/${R.cap[i.k]}`]) });
+  B.push({ h2: 'Laitteet' }, { rows: [['Astiat', G.bowls], ['Vatkaimet', G.mixers], ['Vuoat', G.tins], ['Uunit', ovenN() + (G.turbo ? ' (kiertoilma)' : '')], ['Jäähdytyspaikat', G.racks], ['Kylmäkaappi', fridgeCap()], ['Laituri', G.dockCap], ['Kärry', G.truck ? 'sähkötrukki' : 'käsikärry']] });
+  return B;
+}
+function reportDownload() {
+  if (!REPORT) return;
+  try {
+    const blob = pdfBuild(reportBlocks(REPORT)), d = REPORT.when, pad = n => String(n).padStart(2, '0');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = `kakkulinja-raportti-paiva${REPORT.day}-${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.pdf`;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+  } catch (e) { console.error(e); }
 }
 let aiAutoT = null;
 function aiAutoGo(btnId, stopId, label, sec) {   // tekoäly jatkaa itse, pelaaja voi pysäyttää
