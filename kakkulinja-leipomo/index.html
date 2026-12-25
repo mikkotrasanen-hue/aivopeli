@@ -971,8 +971,7 @@ function endDay() {
   for (const p of [...S.dock, ...S.cart.load]) { G.stock[p.k] = Math.min(G.cap[p.k], G.stock[p.k] + p.n); night++; }
   for (const d of S.deliv) { const i = INGK[d.k]; G.stock[d.k] = Math.min(G.cap[d.k], G.stock[d.k] + packSize(i)); night++; }
   const botl = S.botl || {};
-  REPORT = { day: G.day, level: LEVELS[G.level].name, when: new Date(), st: { ...st }, botl: { ...botl }, night, money: G.money, rep: G.rep,
-    ai: G.ai && AI.on ? { ...(aiRun.day || {}), list: [...((aiRun.day || {}).list || [])], model: AI.model, mode: AI.prompt === 'full' || !AI.hints ? 'täysi' : 'lyhyt' } : null, shop: null };
+  REPORT = makeReport(st, botl, night);
   S = null; aiReset(); $('banner').style.display = 'none'; bannerT = 0;
   sfx.tune(true);
   $('app').classList.remove('on');
@@ -991,6 +990,10 @@ function endDay() {
   if (G.ai && AI.on && G.day < DAYS) aiShop(st, botl);
   else if (G.ai && AI.on) reportDownload();
   showScreen('dayEnd');
+}
+function makeReport(st, botl, night, over) {
+  return { day: G.day, level: LEVELS[G.level].name, when: new Date(), ver: AI_VER, st: { ...st }, botl: { ...botl }, night, money: G.money, rep: G.rep, over: over || null,
+    ai: G.ai && AI.on ? { ...(aiRun.day || {}), list: [...((aiRun.day || {}).list || [])], model: AI.model, mode: AI.prompt === 'full' || !AI.hints ? 'täysi' : 'lyhyt' } : null, shop: null };
 }
 function upgLevel(u) {
   return { bowls: G.bowls - 2, tins: G.tins - 2, mixers: G.mixers - 1, ovens: ovenN() - 1, racks: (G.racks - 2) / 2, fridge: G.fridgeLv, dock: (G.dockCap - 4) / 2 }[u.k] ?? G[u.k];
@@ -1029,6 +1032,12 @@ function topTable(list, meIdx) {
   ).join('') + '</table>';
 }
 function endGame(win) {
+  let lossRep = false;
+  if (!win && S && G.ai && AI.on) {   // raportti myös hävitystä päivästä
+    const pr = S.pres.map(p => `${p.who}: ${p.ready + p.res}/${p.size} kakkua, lähtöön ${Math.max(0, Math.round(p.due - S.t))} s`);
+    REPORT = makeReport({ ...S.stat, preAll: S.stat.preAll - S.pres.length }, S.botl || {}, 0, { t: Math.round(S.t), cause: G.rep <= 0 ? 'maine loppui' : 'peli lopetettiin', orders: S.orders.length, pres: pr });
+    REPORT.stock = { ...G.stock }; REPORT.cap = { ...G.cap }; lossRep = true;
+  }
   S = null; aiReset(); $('app').classList.remove('on'); $('banner').style.display = 'none';
   const days = win ? DAYS : G.day - 1;
   const pts = Math.max(0, G.money) + G.rep * 50 + G.total.sold * 10;
@@ -1048,6 +1057,7 @@ function endGame(win) {
   $('oPlace').textContent = TEST ? 'Testipeli ei mene listalle.' : meIdx >= 0 ? `Sijoitus top 10 -listalla: ${meIdx + 1}.` : 'Ei mahtunut top 10 -listalle tällä kertaa.';
   $('oTop').innerHTML = topTable(list, meIdx);
   showScreen('over');
+  if (lossRep) reportDownload();
 }
 
 /* ---------- Näkymät ---------- */
@@ -1480,7 +1490,7 @@ $('againBtn').onclick = () => { initAudio(); newGame(); };
 $('menuBtn').onclick = showMenu;
 
 /* ---------- AI-ohjaaja (Ollama) ---------- */
-const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '25.12. klo 10.15';
+const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '25.12. klo 11.20';
 const AI = Object.assign({ on: false, url: 'http://localhost:11434', model: 'gemma3', every: 5, wait: true, hints: true, prompt: 'short', auto: true }, store.get(K_AI, {}));
 const aiRun = { busy: false, next: 0, log: [], err: '', help: '', ctrl: null, calls: 0, ok: 0, ms: 0, prev: null };
 const PAGE_ORIGIN = /^https?:/.test(location.origin) ? location.origin : 'https://mikkotrasanen-hue.github.io';
@@ -1949,7 +1959,7 @@ Raaka-aineet: tilaa raaka-ainelavoja yöksi (tilaa). Ne tulevat varastoon yön a
 
 Raportti: kirjoita myös päivän raportin tiivistelmä (tiivistelma: 3–4 lausetta päivän tuotannosta; kerro AINA ilman kakkua lähteneet asiakkaat, myöhästyneet ennakkotilaukset ja menetetyt tähdet luvuin, myös kun ne ovat 0) ja 3–5 havaintoa (havainnot: mikä toimi, mikä ei ja mitä parannetaan). Käytä vain annettuja lukuja, älä keksi uusia.
 
-Säännöt: pullonkaula on kentän pullonkaulat_sekunteina suurin arvo (kenttä suurin_pullonkaula). osta-listan ENSIMMÄISEN hankinnan täytyy korjata juuri se pullonkaula yllä olevan kartan mukaan, jos se on vielä ostettavissa. raaka_aineet_loppu korjataan tilaamalla varasto täyteen (ja tarvittaessa store). Jätä kassaan vähintään ${AI_RESERVE} € raaka-aineisiin. Älä osta asioita, joista ei ollut haittaa. Vastaa vain JSON: {"pullonkaula": "lyhyt nimi", "perustelu": "2–3 lausetta suomeksi", "osta": ["avain", ...], "tilaa": ["raaka-aine", ...], "tiivistelma": "3–4 lausetta", "havainnot": ["...", ...]}. Avaimet: ${UPG.map(u => u.k).join(', ')}. Tyhjä lista tarkoittaa, ettei osteta mitään.`;
+Säännöt: pullonkaula on kentän pullonkaulat_sekunteina suurin arvo (kenttä suurin_pullonkaula). osta-listan ENSIMMÄISEN hankinnan täytyy korjata juuri se pullonkaula yllä olevan kartan mukaan, jos se on vielä ostettavissa. raaka_aineet_loppu korjataan tilaamalla varasto täyteen (ja tarvittaessa store). Jätä kassaan vähintään ${AI_RESERVE} € raaka-aineisiin. Varautuminen: kassa ei tuo tähtiä, joten älä säästä rahaa. Kun pullonkaula korjataan, seuraava tulee vastaan, ja seuraava päivä on kiireisempi. Jos kentän rahaa_laitteisiin_eur mukaan rahaa jää varaston täyttämisen jälkeen, osta pullonkaulan korjauksen lisäksi useampi laite kentän varautuminen järjestyksessä (yleensä ensin ovens eli lisäuuni, sen jälkeen racks). Laitteet palvelevat koko loppuviikon. Vastaa vain JSON: {"pullonkaula": "lyhyt nimi", "perustelu": "2–3 lausetta suomeksi", "osta": ["avain", ...], "tilaa": ["raaka-aine", ...], "tiivistelma": "3–4 lausetta", "havainnot": ["...", ...]}. Avaimet: ${UPG.map(u => u.k).join(', ')}. Tyhjä lista tarkoittaa, ettei osteta mitään.`;
 const AI_SHOP_SCHEMA = { type: 'object', properties: { pullonkaula: { type: 'string', enum: [...Object.keys(BOT_UPG), 'ei_pullonkaulaa'] }, perustelu: { type: 'string' }, osta: { type: 'array', maxItems: 5, items: { type: 'string', enum: UPG.map(u => u.k) } }, tilaa: { type: 'array', maxItems: 20, items: { type: 'string', enum: ING.map(i => i.k) } }, tiivistelma: { type: 'string' }, havainnot: { type: 'array', maxItems: 5, items: { type: 'string' } } }, required: ['pullonkaula', 'perustelu', 'osta', 'tilaa', 'tiivistelma', 'havainnot'] };
 function aiNightOrders() {   // varasto täyteen: jokaista ainetta niin monta lavaa kuin mahtuu ja rahaa riittää (laitteiden jälkeen)
   const out = []; let money = G.money - aiShopHint(S && S.botl || REPORT && REPORT.botl || {}).reduce((a, x) => { const u = UPG.find(u => x.startsWith(u.k + ':')); return a + (u ? u.cost : 0); }, 0);
@@ -1958,13 +1968,25 @@ function aiNightOrders() {   // varasto täyteen: jokaista ainetta niin monta la
     for (const i of [...ING].sort((a, b) => st[a.k] / G.cap[a.k] - st[b.k] / G.cap[b.k])) if (st[i.k] + packSize(i) <= G.cap[i.k] && money >= i.cost + 30) { out.push(i.k); st[i.k] += packSize(i); money -= i.cost; more = true; } }
   return out;
 }
+function aiFillCost() { return ING.reduce((a, i) => a + Math.floor((G.cap[i.k] - G.stock[i.k]) / packSize(i)) * i.cost, 0); }
+const AI_PREP = ['ovens', 'racks', 'mixers', 'tins', 'bowls', 'turbo', 'store', 'fridge'];
+function aiPrep(bot, money, taken) {   // varautuminen seuraavaan pullonkaulaan, kun rahaa jää varaston täyttämisen jälkeen
+  const out = [], seen = new Set(taken);
+  const order = [...Object.entries(bot).sort((a, b) => b[1] - a[1]).flatMap(([k]) => [].concat(BOT_UPG[k] || [])), ...AI_PREP];
+  for (const k of order) { if (seen.has(k)) continue; seen.add(k); const u = UPG.find(u => u.k === k);
+    if (!u || upgLevel(u) >= u.max || money - u.cost < AI_RESERVE) continue;
+    if (k === 'racks' && ovenN() + (taken.includes('ovens') || out.some(x => x.startsWith('ovens')) ? 1 : 0) < 2) continue;
+    out.push(`${u.k}: varautuminen (${u.cost} €)`); money -= u.cost; if (out.length >= 3) break; }
+  return out;
+}
 function aiShopHint(bot) {
-  let money = G.money; const out = [];
+  let money = G.money - aiFillCost(); const out = [];
   for (const [k, v] of Object.entries(bot).sort((a, b) => b[1] - a[1])) {
     if (v < 8 || !BOT_UPG[k]) continue;
     const u = [].concat(BOT_UPG[k]).map(x => UPG.find(u => u.k === x)).find(u => upgLevel(u) < u.max && money - u.cost >= AI_RESERVE) || UPG.find(u => u.k === [].concat(BOT_UPG[k])[0]);
     if (upgLevel(u) < u.max && money - u.cost >= AI_RESERVE) { out.push(`${u.k}: ${k} oli pullonkaulana ${Math.round(v)} s`); money -= u.cost; }
   }
+  out.push(...aiPrep(bot, money, out.map(x => x.split(':')[0])));
   return out.length ? out : ['ei suositeltavia hankintoja'];
 }
 async function aiShop(st, botl) {
@@ -1978,6 +2000,8 @@ async function aiShop(st, botl) {
     ...(REPORT && REPORT.ai ? { tekoäly: { päätöksiä: REPORT.ai.dec || 0, käskyjä: REPORT.ai.cmds || 0, hylättyjä: REPORT.ai.fail || 0, keskim_vastaus_s: REPORT.ai.dec ? +(REPORT.ai.ms / REPORT.ai.dec / 1000).toFixed(1) : 0 } } : {}),
     pullonkaulat_sekunteina: bot, suurin_pullonkaula: Object.keys(bot)[0] || 'ei_pullonkaulaa', sen_korjaavat_hankinnat: [].concat(BOT_UPG[Object.keys(bot)[0]] || []),
     hankinnat: UPG.map(u => ({ avain: u.k, nimi: u.name, kuvaus: u.desc, hinta_eur: u.cost, omistettu: `${upgLevel(u)}/${u.max}`, voi_ostaa: upgLevel(u) < u.max && G.money - u.cost >= AI_RESERVE })),
+    varaston_täyttö_maksaa_eur: aiFillCost(), rahaa_laitteisiin_eur: Math.max(0, G.money - aiFillCost() - AI_RESERVE),
+    varautuminen: aiPrep(bot, G.money - aiFillCost(), []).map(x => x.split(':')[0]),
     varasto: Object.fromEntries(ING.map(i => [i.k, { määrä: `${G.stock[i.k]}/${G.cap[i.k]}`, lava: packSize(i), hinta_eur: i.cost, mahtuu_lavoja: Math.floor((G.cap[i.k] - G.stock[i.k]) / packSize(i)) }])),
     ...(AI.hints ? { suositus: aiShopHint(bot), tilaa_suositus: aiNightOrders() } : {}),
   };
@@ -1987,12 +2011,12 @@ async function aiShop(st, botl) {
       messages: [{ role: 'system', content: AI_SHOP_SYS }, { role: 'user', content: JSON.stringify(state) }] }, 120000);
     const d = JSON.parse(r.j.message.content.replace(/<think>[\s\S]*?<\/think>/g, '').trim());
     const done = [];
-    for (const k of (d.osta || []).slice(0, 5)) {
-      const u = UPG.find(u => u.k === k); if (!u) continue;
-      if (upgLevel(u) >= u.max) { done.push(`<s>${u.name}</s> (jo hankittu)`); continue; }
-      if (G.money - u.cost < AI_RESERVE) { done.push(`<s>${u.name}</s> (ei varaa)`); continue; }
-      buy(u); done.push(`${u.name} −${u.cost} €`);
-    }
+    const buyOne = k => { const u = UPG.find(u => u.k === k); if (!u) return;
+      if (upgLevel(u) >= u.max) { done.push(`<s>${u.name}</s> (jo hankittu)`); return; }
+      if (G.money - u.cost < AI_RESERVE) { done.push(`<s>${u.name}</s> (ei varaa)`); return; }
+      buy(u); done.push(`${u.name} −${u.cost} €`); };
+    const osta = (d.osta || []).slice(0, 5);
+    if (osta.includes('store')) buyOne('store');   // isompi varasto ensin, jotta yötilaus mahtuu
     const ord = [];
     for (const k of (d.tilaa || []).slice(0, 20)) {   // yötilaus: lava tulee varastoon yön aikana
       const i = INGK[k]; if (!i) continue;
@@ -2000,6 +2024,7 @@ async function aiShop(st, botl) {
       if (G.money < i.cost) { ord.push(`<s>${i.e}</s> (ei rahaa)`); continue; }
       G.money -= i.cost; G.total.spend += i.cost; G.stock[k] += packSize(i); ord.push(`${i.e} ${i.name} +${packSize(i)}`);
     }
+    for (const k of osta) if (k !== 'store') buyOne(k);
     { const pk = d.pullonkaula, fix = [].concat(BOT_UPG[pk] || []), avail = fix.map(k => UPG.find(u => u.k === k)).filter(u => u && upgLevel(u) < u.max);
       if (pk && pk !== 'raaka_aineet_loppu' && avail.length && !(d.osta || []).some(k => fix.includes(k))) done.push(`<b>Huom: ostokset eivät korjaa nimettyä pullonkaulaa (${pk} → ${fix.join('/')})</b>`); }
     if (REPORT) REPORT.shop = { pullonkaula: String(d.pullonkaula || ''), perustelu: String(d.perustelu || ''), osta: done.map(x => x.replace(/<[^>]+>/g, '')), tilaa: ord.map(x => x.replace(/<[^>]+>/g, '')), tiivistelma: String(d.tiivistelma || ''), havainnot: (d.havainnot || []).map(String) };
@@ -2056,7 +2081,10 @@ function reportBlocks(R) {
   const lost = st.lost + (st.preAll - st.preOk), served = st.served + st.preOk;
   const auto = `Päivänä ${R.day} leipomo myi ${st.sold} kakkua ja palveli ${served} tilausta. Ilman kakkua lähti ${st.lost} asiakasta, ja ennakkotilauksista ${st.preOk}/${st.preAll} lähti ajallaan. Myynti oli ${st.income} €, ostot ${st.spend} € ja hukka ${st.waste} €. Maine on ${R.rep}/5 tähteä.`;
   const B = [{ h1: `Kakkulinja – tuotantoraportti, päivä ${R.day}/${DAYS}` },
-    { p: `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()} klo ${pad(d.getHours())}.${pad(d.getMinutes())} · taso ${R.level}${A ? ` · ohjaaja ${A.model} (ohje ${A.mode})` : ' · ohjaaja: pelaaja'}`, size: 9, col: '0.4 0.4 0.4' },
+    { p: `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()} klo ${pad(d.getHours())}.${pad(d.getMinutes())} · versio ${R.ver || AI_VER} · taso ${R.level}${A ? ` · ohjaaja ${A.model} (ohje ${A.mode})` : ' · ohjaaja: pelaaja'}`, size: 9, col: '0.4 0.4 0.4' },
+    ...(R.over ? [{ h2: 'Peli päättyi tähän päivään' }, { p: `Syy: ${R.over.cause}, kun päivää oli kulunut ${R.over.t} s / 180 s. Myymälässä odotti ${R.over.orders} asiakasta.`, bold: true },
+      ...(R.over.pres.length ? [{ p: 'Avoimet ennakkotilaukset: ' + R.over.pres.join('; ') }] : []),
+      { p: 'Varasto lopussa: ' + ING.map(i => `${i.name} ${R.stock[i.k]}/${R.cap[i.k]}`).join(', ') }] : []),
     { h2: 'Tiivistelmä' }, { p: sh && sh.tiivistelma ? sh.tiivistelma : auto }];
   if (sh && sh.tiivistelma) B.push({ p: auto, size: 9, col: '0.35 0.35 0.35' });
   B.push({ h2: 'Myynti ja asiakkaat' }, { rows: [['Asiakkaita (myymälä)', st.cust], ['Palveltu myymälässä', st.served], ['Lähti ilman kakkua', st.lost], ['Myydyt kakut yhteensä', st.sold], ['– kampanjassa (−50 %)', st.sale], ['Ennakkotilaukset ajallaan', `${st.preOk}/${st.preAll}`], ['Tilauksia toimitettu / menetetty', `${served} / ${lost}`]] });
@@ -2084,7 +2112,7 @@ function reportBlocks(R) {
   }
   if (sh) { B.push({ h2: 'Illan päätökset' }, { p: `Pullonkaula: ${sh.pullonkaula}`, bold: true }, { p: sh.perustelu }, { p: 'Laitehankinnat: ' + (sh.osta.length ? sh.osta.join(', ') : 'ei hankintoja') }, { p: 'Raaka-aineet yöksi: ' + (sh.tilaa.length ? sh.tilaa.join(', ') : 'ei tilauksia') });
     if (sh.havainnot.length) { B.push({ h2: 'Havainnot' }); for (const h of sh.havainnot) B.push({ li: h }); } }
-  if (R.stock) B.push({ h2: 'Varasto seuraavan päivän aamuna' }, { rows: ING.map(i => [i.name, `${R.stock[i.k]}/${R.cap[i.k]}`]) });
+  if (R.stock && !R.over) B.push({ h2: 'Varasto seuraavan päivän aamuna' }, { rows: ING.map(i => [i.name, `${R.stock[i.k]}/${R.cap[i.k]}`]) });
   B.push({ h2: 'Laitteet' }, { rows: [['Astiat', G.bowls], ['Vatkaimet', G.mixers], ['Vuoat', G.tins], ['Uunit', ovenN() + (G.turbo ? ' (kiertoilma)' : '')], ['Jäähdytyspaikat', G.racks], ['Kylmäkaappi', fridgeCap()], ['Laituri', G.dockCap], ['Kärry', G.truck ? 'sähkötrukki' : 'käsikärry']] });
   return B;
 }
