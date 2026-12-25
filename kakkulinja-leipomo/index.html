@@ -305,6 +305,7 @@
       </div>
       <label class="chk"><input type="checkbox" id="aiWait"> Peli pysähtyy, kun malli miettii (reilu testi hitaallekin koneelle)</label>
       <label class="chk"><input type="checkbox" id="aiHints"> Anna mallille pelin laskemat vinkit (tarpeet). Ilman vinkkejä malli päättelee kaiken itse.</label>
+      <label class="chk"><input type="checkbox" id="aiAuto"> AI hoitaa illan itse: hankinnat, raaka-ainetilaukset yöksi ja seuraavan päivän aloitus</label>
       <div class="row"><div><label for="aiPrompt">Ohje mallille</label><select id="aiPrompt"><option value="short">Lyhyt (englanti) + tilannekortit, nopeampi</option><option value="full">Täysi (suomi), vanha ohje</option></select></div></div>
       <button class="ghost" id="aiTest">Testaa yhteys</button>
       <div id="aiTestOut"></div>
@@ -322,6 +323,7 @@
     <h2 id="dsTitle">Päivä 1</h2>
     <p id="dsText"></p>
     <button class="big" id="dsGo">Avaa ovet</button>
+    <button class="ghost" id="dsStop" style="display:none;margin-top:8px">⏸ Pysäytä automaattinen aloitus</button>
   </div>
 </div>
 
@@ -331,6 +333,7 @@
     <div class="cols"><div class="rows" id="deRows"></div><div id="upgList"></div></div>
     <div id="aiShop"></div>
     <button class="big" id="deNext">Seuraava päivä</button>
+    <button class="ghost" id="deStop" style="display:none;margin-top:8px">⏸ Pysäytä automaattinen jatko</button>
   </div>
 </div>
 
@@ -525,6 +528,7 @@ function showDayStart() {
   ][G.day - 1];
   $('dsText').innerHTML = `${txt}<br><br><span class="note">Asiakkaita keskimäärin ${Math.round(p.gap)} s välein, mutta satunnaisesti. Kärsivällisyys noin ${p.patience} s. Ennakkotilauksia tänään ${p.pres}, kooltaan 2–${Math.max(2, p.preMax)} kakkua.</span>`;
   showScreen('dayStart');
+  if (G.ai && AI.on && AI.auto !== false && G.day > 1) aiAutoGo('dsGo', 'dsStop', 'Avaa ovet', 4);
 }
 
 function startDay() {
@@ -1005,8 +1009,8 @@ function buy(u) {
   sfx.cash(); renderUpg();
   const rows = $('deRows').children; rows[rows.length - 2].querySelector('b').textContent = G.money + ' €';
 }
-$('deNext').onclick = () => { if (G.day >= DAYS) endGame(true); else { G.day++; showDayStart(); } };
-$('dsGo').onclick = () => { initAudio(); startDay(); };
+$('deNext').onclick = () => { clearInterval(aiAutoT); $('deStop').style.display = 'none'; if (G.day >= DAYS) endGame(true); else { G.day++; showDayStart(); } };
+$('dsGo').onclick = () => { clearInterval(aiAutoT); $('dsStop').style.display = 'none'; initAudio(); startDay(); };
 
 function esc(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function allScores() { const s = store.get(K_SCORES, []); return Array.isArray(s) ? s : []; }
@@ -1469,8 +1473,8 @@ $('againBtn').onclick = () => { initAudio(); newGame(); };
 $('menuBtn').onclick = showMenu;
 
 /* ---------- AI-ohjaaja (Ollama) ---------- */
-const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '25.12. klo 06.00';
-const AI = Object.assign({ on: false, url: 'http://localhost:11434', model: 'gemma3', every: 5, wait: true, hints: true, prompt: 'short' }, store.get(K_AI, {}));
+const K_AI = 'kakkulinja-leipomo.ai', AI_VER = '25.12. klo 06.45';
+const AI = Object.assign({ on: false, url: 'http://localhost:11434', model: 'gemma3', every: 5, wait: true, hints: true, prompt: 'short', auto: true }, store.get(K_AI, {}));
 const aiRun = { busy: false, next: 0, log: [], err: '', help: '', ctrl: null, calls: 0, ok: 0, ms: 0, prev: null };
 const PAGE_ORIGIN = /^https?:/.test(location.origin) ? location.origin : 'https://mikkotrasanen-hue.github.io';
 const AI_ACTS = ['aloita_kakku', 'vatkaa_kerma', 'tilaa', 'pura_laituri', 'kylmavarastoon', 'kampanja', 'pikakorjaus', 'kylmakaappiin', 'pikatoimitus', 'odota'];
@@ -1874,16 +1878,16 @@ function renderAI() {
   }
 }
 function syncAISet() {
-  $('aiOn').checked = AI.on; $('aiUrl').value = AI.url; $('aiModelIn').value = AI.model; $('aiEvery').value = AI.every; $('aiWait').checked = AI.wait; $('aiHints').checked = AI.hints; $('aiPrompt').value = AI.prompt || 'short';
+  $('aiOn').checked = AI.on; $('aiUrl').value = AI.url; $('aiModelIn').value = AI.model; $('aiEvery').value = AI.every; $('aiWait').checked = AI.wait; $('aiHints').checked = AI.hints; $('aiPrompt').value = AI.prompt || 'short'; $('aiAuto').checked = AI.auto !== false;
   if (AI.on) $('aiSet').open = true;
 }
 function readAISet() {
   AI.on = $('aiOn').checked; AI.url = $('aiUrl').value.trim() || 'http://localhost:11434'; AI.model = $('aiModelIn').value.trim() || 'gemma3';
-  AI.every = Math.max(2, Math.min(30, +$('aiEvery').value || 5)); AI.wait = $('aiWait').checked; AI.hints = $('aiHints').checked; AI.prompt = $('aiPrompt').value === 'full' ? 'full' : 'short'; saveAI();
+  AI.every = Math.max(2, Math.min(30, +$('aiEvery').value || 5)); AI.wait = $('aiWait').checked; AI.hints = $('aiHints').checked; AI.prompt = $('aiPrompt').value === 'full' ? 'full' : 'short'; AI.auto = $('aiAuto').checked; saveAI();
   aiRun.err = ''; aiRun.help = ''; if (S) aiRun.next = Math.min(aiRun.next, S.t + AI.every); aiRun.dirty = true;
 }
 $('aiSet').addEventListener('toggle', () => { if ($('aiSet').open) aiLoadModels(true); });
-for (const id of ['aiOn', 'aiUrl', 'aiModelIn', 'aiEvery', 'aiWait', 'aiHints', 'aiPrompt']) $(id).addEventListener('change', readAISet);
+for (const id of ['aiOn', 'aiUrl', 'aiModelIn', 'aiEvery', 'aiWait', 'aiHints', 'aiPrompt', 'aiAuto']) $(id).addEventListener('change', readAISet);
 $('aiTest').onclick = async () => {
   readAISet(); const out = $('aiTestOut'); out.innerHTML = 'Yhdistetään…';
   try {
@@ -1932,8 +1936,10 @@ const AI_SHOP_SYS = `Olet leipomon tuotantopäällikkö pelissä Kakkulinja. Ty�
 
 Saat päivän tuloksen, pullonkaulat (montako sekuntia kukin pullonkaula oli päivän aikana päällä, päivä on noin 180 s) ja ostettavat parannukset hintoineen. Pullonkaulat ja niitä korjaavat hankinnat: uuni → ovens (lisäuuni, paistaa samaan aikaan; usein paras korjaus) tai turbo (kiertoilmauuni, nopeuttaa kaikkia uuneja), jäähdytys → racks (jäähdytysteline), vatkain → mixers (vatkainkone), kermavaahto (päällystys odotti vaahtoa) → mixers (vatkainkone, vaahto ja taikina eivät jonota toisiaan), vuoat → tins (kakkuvuoka), astiat → bowls (astia), kylmäkaappi → fridge, laituri → dock (leveämpi laituri), kärry → truck (sähkötrukki), raaka_aineet_loppu → store (isompi varasto).
 
-Säännöt: korjaa ensin suurin pullonkaula. Jätä kassaan vähintään ${AI_RESERVE} € raaka-aineisiin. Älä osta asioita, joista ei ollut haittaa. Vastaa vain JSON: {"pullonkaula": "lyhyt nimi", "perustelu": "2–3 lausetta suomeksi", "osta": ["avain", ...]}. Avaimet: ${UPG.map(u => u.k).join(', ')}. Tyhjä lista tarkoittaa, ettei osteta mitään.`;
-const AI_SHOP_SCHEMA = { type: 'object', properties: { pullonkaula: { type: 'string' }, perustelu: { type: 'string' }, osta: { type: 'array', maxItems: 5, items: { type: 'string', enum: UPG.map(u => u.k) } } }, required: ['pullonkaula', 'perustelu', 'osta'] };
+Raaka-aineet: voit myös tilata raaka-ainelavoja yöksi (tilaa). Ne tulevat varastoon yön aikana, joten aamulla varasto on valmiina. Tilaa jokainen aine, jota on alle puolet maksimista ja jonka lava mahtuu varastoon (kentässä varasto: mahtuu_lavoja). Kermaa, munia ja marjoja kuluu eniten.
+
+Säännöt: korjaa ensin suurin pullonkaula. Jätä kassaan vähintään ${AI_RESERVE} € raaka-aineisiin. Älä osta asioita, joista ei ollut haittaa. Vastaa vain JSON: {"pullonkaula": "lyhyt nimi", "perustelu": "2–3 lausetta suomeksi", "osta": ["avain", ...], "tilaa": ["raaka-aine", ...]}. Avaimet: ${UPG.map(u => u.k).join(', ')}. Tyhjä lista tarkoittaa, ettei osteta mitään.`;
+const AI_SHOP_SCHEMA = { type: 'object', properties: { pullonkaula: { type: 'string' }, perustelu: { type: 'string' }, osta: { type: 'array', maxItems: 5, items: { type: 'string', enum: UPG.map(u => u.k) } }, tilaa: { type: 'array', maxItems: 10, items: { type: 'string', enum: ING.map(i => i.k) } } }, required: ['pullonkaula', 'perustelu', 'osta', 'tilaa'] };
 function aiShopHint(bot) {
   let money = G.money; const out = [];
   for (const [k, v] of Object.entries(bot).sort((a, b) => b[1] - a[1])) {
@@ -1952,7 +1958,8 @@ async function aiShop(st, botl) {
     tulos: { myydyt: st.sold, tyhjin_käsin_lähteneet: st.missed, ennakkotilaukset_ajallaan: `${st.preOk}/${st.preAll}`, hukka_eur: st.waste, pikakorjauksia: st.fixes },
     pullonkaulat_sekunteina: bot,
     hankinnat: UPG.map(u => ({ avain: u.k, nimi: u.name, kuvaus: u.desc, hinta_eur: u.cost, omistettu: `${upgLevel(u)}/${u.max}`, voi_ostaa: upgLevel(u) < u.max && G.money - u.cost >= AI_RESERVE })),
-    ...(AI.hints ? { suositus: aiShopHint(bot) } : {}),
+    varasto: Object.fromEntries(ING.map(i => [i.k, { määrä: `${G.stock[i.k]}/${G.cap[i.k]}`, lava: packSize(i), hinta_eur: i.cost, mahtuu_lavoja: Math.floor((G.cap[i.k] - G.stock[i.k]) / packSize(i)) }])),
+    ...(AI.hints ? { suositus: aiShopHint(bot), tilaa_suositus: ING.filter(i => G.stock[i.k] < G.cap[i.k] / 2 && G.stock[i.k] + packSize(i) <= G.cap[i.k]).map(i => i.k) } : {}),
   };
   let html = '';
   try {
@@ -1966,13 +1973,30 @@ async function aiShop(st, botl) {
       if (G.money - u.cost < AI_RESERVE) { done.push(`<s>${u.name}</s> (ei varaa)`); continue; }
       buy(u); done.push(`${u.name} −${u.cost} €`);
     }
-    html = `<b>🤖 Pullonkaula: ${esc(d.pullonkaula || '?')}</b><br>${esc(d.perustelu || '')}<br><b>Hankinnat:</b> ${done.length ? done.join(', ') : 'ei hankintoja'}`;
+    const ord = [];
+    for (const k of (d.tilaa || []).slice(0, 10)) {   // yötilaus: lava tulee varastoon yön aikana
+      const i = INGK[k]; if (!i) continue;
+      if (G.stock[k] + packSize(i) > G.cap[k]) { ord.push(`<s>${i.e}</s> (ei mahdu)`); continue; }
+      if (G.money < i.cost) { ord.push(`<s>${i.e}</s> (ei rahaa)`); continue; }
+      G.money -= i.cost; G.total.spend += i.cost; G.stock[k] += packSize(i); ord.push(`${i.e} ${i.name} +${packSize(i)}`);
+    }
+    html = `<b>🤖 Pullonkaula: ${esc(d.pullonkaula || '?')}</b><br>${esc(d.perustelu || '')}<br><b>Hankinnat:</b> ${done.length ? done.join(', ') : 'ei hankintoja'}<br><b>Raaka-aineet yöksi:</b> ${ord.length ? ord.join(', ') : 'ei tilauksia'}`;
   } catch (e) {
     html = `⚠️ Tekoäly ei saanut hankintoja tehtyä (${esc(e && e.message || 'virhe')}). Tee hankinnat itse.`;
   }
   const top = Object.entries(bot).slice(0, 4).map(([k, v]) => `${k} ${v} s`).join(' · ');
   box.innerHTML = html + `<div class="s">Mitatut pullonkaulat: ${esc(top || 'ei pullonkauloja')}</div>`;
-  btn.disabled = false;
+  btn.disabled = false; renderUpg();
+  if (AI.auto !== false) aiAutoGo('deNext', 'deStop', 'Seuraava päivä', 6);
+}
+let aiAutoT = null;
+function aiAutoGo(btnId, stopId, label, sec) {   // tekoäly jatkaa itse, pelaaja voi pysäyttää
+  clearInterval(aiAutoT); const btn = $(btnId), stop = $(stopId); let n = sec;
+  const tick = () => { if (!$(btnId).offsetParent) { clearInterval(aiAutoT); stop.style.display = 'none'; btn.textContent = label; return; }
+    if (n <= 0) { clearInterval(aiAutoT); stop.style.display = 'none'; btn.textContent = label; btn.click(); return; }
+    btn.textContent = `${label} (🤖 ${n} s)`; n--; };
+  stop.style.display = ''; stop.onclick = () => { clearInterval(aiAutoT); stop.style.display = 'none'; btn.textContent = label; };
+  tick(); aiAutoT = setInterval(tick, 1000);
 }
 
 /* ---------- Silmukka ---------- */
